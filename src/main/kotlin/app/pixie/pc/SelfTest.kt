@@ -116,8 +116,8 @@ object SelfTest {
                 val els = app.browser.read().elements; val e = els.firstOrNull { it.tag == "input" && it.name.contains("search", true) } ?: error("kein Suchfeld: " + els.take(25).joinToString { "${it.tag}/${it.name}/${it.label}" })
                 val r = app.browser.type(e.i, "Düsseldorf", enter = true); val p2 = app.browser.read()
                 check(p2.title.contains("Düsseldorf")) { "$r / ${p2.title} / ${p2.url}" }
-                val link = p2.elements.first { it.tag == "a" && it.href.startsWith("/wiki/") && it.label.length > 3 }
-                app.browser.click(link.i); val p3 = app.browser.read(); check(p3.url != p2.url) { p3.url }
+                val link = p2.elements.first { it.tag == "a" && it.href.startsWith("/wiki/") && "sseldorf" !in it.href && ":" !in it.href && it.label.length > 3 }
+                app.browser.click(link.i); val p3 = app.browser.read(); check(p3.url != p2.url) { "${link.label} ${link.href} -> ${p3.url}" }
                 val p4 = app.browser.back(); check(p4 != null && p4.title.contains("Düsseldorf")) { "zurück: ${p4?.title}" }
                 shot(out, "21-browser-suche"); "${p2.title} -> ${p3.title} -> zurück"
             }
