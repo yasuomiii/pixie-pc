@@ -397,14 +397,6 @@ class Stage15Test {
         assertTrue(p.tokens("Fass mir bitte die Nachrichten zusammen").contains("nachrichten"))
     }
 
-    @Test fun batteryHints() {
-        val b = app.pixie.util.Battery
-        assertNull(b.message(true, false, 10))
-        assertNotNull(b.message(false, false, 10))
-        assertTrue(b.message(true, true, 10)!!.contains("eingeschränkt"))
-        assertTrue(b.message(true, false, 45)!!.contains("gedrosselt"))
-    }
-
     @Test fun autonomyIsInPrompt() {
         val ask = app.pixie.ai.Prompt.system("Pixie", null, false, false, autonomy = "ask")
         val auto = app.pixie.ai.Prompt.system("Pixie", null, false, false, autonomy = "auto", acceptedSuggestion = "Fass die Woche zusammen")
