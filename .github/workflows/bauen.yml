@@ -45,10 +45,9 @@ jobs:
           if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 99 } else { $code = $p.ExitCode }
           Get-Content pruefung\*.txt -ErrorAction SilentlyContinue
           if ($code -ne 0) { throw "Selbsttest fehlgeschlagen: $code" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: pruefung, path: pruefung, retention-days: 5, if-no-files-found: ignore }
       - name: Unter Releases ablegen
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v1.0.$env:GITHUB_RUN_NUMBER" (Get-ChildItem build\compose\binaries\main\exe\*.exe)[0].FullName --title "Pixie 1.0.$env:GITHUB_RUN_NUMBER" --notes "Installationsprogramm für Windows"
+        run: |
+          Compress-Archive pruefung\* pruefbilder.zip
+          gh release create "v1.0.$env:GITHUB_RUN_NUMBER" (Get-ChildItem build\compose\binaries\main\exe\*.exe)[0].FullName pruefbilder.zip --title "Pixie 1.0.$env:GITHUB_RUN_NUMBER" --notes "Lade die Datei Pixie-1.0.$env:GITHUB_RUN_NUMBER.exe herunter. Die Datei pruefbilder.zip zeigt nur die automatische Prüfung."
