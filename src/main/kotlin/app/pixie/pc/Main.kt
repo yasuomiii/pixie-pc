@@ -116,7 +116,13 @@ private fun runApp(pixie: PixieApp) = application {
         }
     }
 
-    val state = rememberWindowState(size = DpSize(1180.dp, 800.dp), position = WindowPosition(Alignment.Center))
+    // Nie größer als der Platz über der Taskleiste, sonst verschwindet das Eingabefeld dahinter.
+    val free = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+    val w = minOf(1180, free.width - 24); val h = minOf(800, free.height - 24)
+    val state = rememberWindowState(
+        size = DpSize(w.dp, h.dp),
+        position = WindowPosition((free.x + (free.width - w) / 2).dp, (free.y + (free.height - h) / 2).dp),
+    )
     Window(
         onCloseRequest = {
             if (!isTraySupported) quit()

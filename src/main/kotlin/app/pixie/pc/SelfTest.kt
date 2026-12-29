@@ -13,6 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.Robot
 import java.awt.Window
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
+import java.awt.event.WindowEvent
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.system.exitProcess
@@ -56,14 +59,41 @@ object SelfTest {
             for ((i, r) in listOf("tasks", "settings", "personas", "conversations", "memory", "notes", "projects", "approvals", "activity", "modules").withIndex()) {
                 app.openRequest.value = r; delay(1500); step("Seite $r") { shot(out, "${i + 3}-$r"); "gezeigt" }
             }
+            app.openRequest.value = "chat"; delay(1500)
+            step("Tippen und Senden") {
+                val w = window(); val bot = Robot().apply { autoDelay = 60 }
+                bot.mouseMove(w.x + w.width * 2 / 3, w.y + w.height - 45); click(bot); delay(400)
+                for (k in "HALLO") { bot.keyPress(k.code); bot.keyRelease(k.code) }
+                shot(out, "13-getippt")
+                bot.keyPress(KeyEvent.VK_ENTER); bot.keyRelease(KeyEvent.VK_ENTER); delay(9000)
+                shot(out, "14-gesendet")
+                val all = app.repo.messages.getAll()
+                check(all.any { it.role == "user" && it.text == "hallo" }) { "Nachricht nicht angekommen: ${all.map { it.text }}" }
+                // Der Testschlüssel ist ungültig, also muss Pixie das verständlich melden.
+                "gesendet, Antwort: ${all.last().text.take(120)}"
+            }
+            step("Menü öffnen und mit Esc schließen") {
+                val w = window(); val bot = Robot().apply { autoDelay = 60 }
+                bot.mouseMove(w.x + w.width - 32, w.y + 62); click(bot); delay(1200); shot(out, "15-optionen")
+                bot.keyPress(KeyEvent.VK_ESCAPE); bot.keyRelease(KeyEvent.VK_ESCAPE); delay(1200); shot(out, "16-geschlossen"); "gezeigt"
+            }
+            step("Fenster schließen, weiterlaufen, wieder öffnen") {
+                val w = window(); java.awt.EventQueue.invokeLater { w.dispatchEvent(WindowEvent(w, WindowEvent.WINDOW_CLOSING)) }; delay(1500)
+                check(!app.inForeground && !w.isVisible) { "Fenster ist noch da" }
+                File(PcPaths.cache, "zeigen").writeText("1"); delay(2500)
+                check(app.inForeground && w.isVisible) { "Fenster kam nicht zurück" }; "geht"
+            }
             step("Absturzbericht") { check(!File(app.filesDir, "last_crash.txt").exists()) { File(app.filesDir, "last_crash.txt").readText() }; check(!File(app.filesDir, "last_error.txt").exists()) { File(app.filesDir, "last_error.txt").readText() }; "keiner" }
             step("Meldungen") { check(Notifier.canNotify(app)) { "Infobereich fehlt" }; "Infobereich vorhanden" }
             exitProcess(if (failed) 1 else 0)
         }
     }
 
+    private fun window(): Window = Window.getWindows().first { it.isVisible && it is androidx.compose.ui.awt.ComposeWindow }
+    private fun click(bot: Robot) { bot.mousePress(InputEvent.BUTTON1_DOWN_MASK); bot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
+
     private fun shot(out: File, name: String) {
-        val w = Window.getWindows().first { it.isVisible && it is androidx.compose.ui.awt.ComposeWindow }
+        val w = window()
         ImageIO.write(Robot().createScreenCapture(w.bounds), "png", File(out, "$name.png"))
     }
 }

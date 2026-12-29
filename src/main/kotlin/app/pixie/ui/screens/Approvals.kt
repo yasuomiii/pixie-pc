@@ -108,7 +108,7 @@ fun ApprovalsScreen(vm: ApprovalsViewModel, onBack: () -> Unit) {
             }
             if (pending.isEmpty()) item(key = "empty") {
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                    EmptyState("Nichts wartet auf dich.", "Wenn ich einen Termin eintragen oder eine Mail vorbereiten will, landet die Vorschau hier.")
+                    EmptyState("Nichts wartet auf dich.", "Wenn ich zum Beispiel eine Mail vorbereiten will, landet die Vorschau hier.")
                 }
             }
             items(pending, key = { it.id }) { a ->
@@ -143,7 +143,7 @@ fun ApprovalsScreen(vm: ApprovalsViewModel, onBack: () -> Unit) {
                 Column {
                     PText("ALLGEMEINE ERLAUBNISSE", Pixie.type.caption2, Modifier.padding(start = 4.dp, bottom = 8.dp, top = 8.dp), color = c.textTertiary)
                     GroupCard {
-                        ActionType.all.forEachIndexed { i, t ->
+                        ActionType.onPc.forEachIndexed { i, t ->
                             if (i > 0) Hairline(Modifier.padding(start = Space.lg))
                             SettingRow(
                                 ActionType.label(t), subtitle = if (t in auto) "Pixie darf das ohne Nachfrage tun." else "Pixie fragt jedes Mal nach.",

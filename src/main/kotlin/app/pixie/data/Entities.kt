@@ -151,6 +151,8 @@ object ActionType {
     const val BROWSER_SUBMIT = "browser_submit"
     const val FOLDER_CHANGE = "folder_change"
     val all = listOf(CALENDAR_EVENT, EMAIL_DRAFT, NOTION_PAGE, SLACK_MESSAGE, CALENDAR_UPDATE, CALENDAR_DELETE, BROWSER_SUBMIT, FOLDER_CHANGE)
+    /** Nur was am PC schon geht, bekommt einen Schalter. */
+    val onPc = all.filter { (app.pixie.pc.PcFeatures.CALENDAR || !needsCalendar(it)) && (app.pixie.pc.PcFeatures.BROWSER || it != BROWSER_SUBMIT) && (app.pixie.pc.PcFeatures.FOLDER || it != FOLDER_CHANGE) }
     /** Diese Typen lassen sich nie dauerhaft erlauben: Jedes Mal fragt Pixie neu. */
     val neverAlways = setOf(CALENDAR_DELETE, BROWSER_SUBMIT, FOLDER_CHANGE)
     fun needsCalendar(t: String) = t == CALENDAR_EVENT || t == CALENDAR_UPDATE || t == CALENDAR_DELETE
