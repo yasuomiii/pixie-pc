@@ -47,7 +47,7 @@ fun ReminderPopups(app: PixieApp, onOpen: () -> Unit) {
     list.takeLast(4).asReversed().forEachIndexed { i, t ->
         key(t.id) {
             val free = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-            val w = 380; val h = 168
+            val w = 380; val h = 136
             val at = WindowPosition((free.x + free.width - w - 16).dp, (free.y + free.height - (h + 12) * (i + 1)).dp)
             val state = rememberWindowState(size = DpSize(w.dp, h.dp), position = at)
             LaunchedEffect(at) { state.position = at }
