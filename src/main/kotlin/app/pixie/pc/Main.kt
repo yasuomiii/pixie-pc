@@ -123,6 +123,10 @@ private fun runApp(pixie: PixieApp) = application {
         size = DpSize(w.dp, h.dp),
         position = WindowPosition((free.x + (free.width - w) / 2).dp, (free.y + (free.height - h) / 2).dp),
     )
+    // Beides steht bewusst außerhalb des Fensters: Solange es zu ist, läuft darin nichts.
+    var frame by remember { mutableStateOf<java.awt.Window?>(null) }
+    LaunchedEffect(visible) { pixie.windowOpen.value = visible }
+    LaunchedEffect(shows) { visible = true; state.isMinimized = false; delay(80); frame?.toFront(); frame?.requestFocus() }
     Window(
         onCloseRequest = {
             if (!isTraySupported) quit()
@@ -138,8 +142,7 @@ private fun runApp(pixie: PixieApp) = application {
         onPreviewKeyEvent = { e -> e.key == Key.Escape && e.type == KeyEventType.KeyDown && BackStack.back() },
     ) {
         LaunchedEffect(Unit) { window.minimumSize = Dimension(420, 560) }
-        LaunchedEffect(visible) { pixie.windowOpen.value = visible }
-        LaunchedEffect(shows) { visible = true; state.isMinimized = false; delay(50); window.toFront(); window.requestFocus() }
+        LaunchedEffect(Unit) { frame = window }
         val dark = when (theme) { ThemeMode.Dark -> true; ThemeMode.Light -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
         LaunchedEffect(dark, visible) { TitleBar.dark(window, dark) }
 

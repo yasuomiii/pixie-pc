@@ -79,7 +79,7 @@ object SelfTest {
             }
             step("Fenster schließen, weiterlaufen, wieder öffnen") {
                 val w = window(); java.awt.EventQueue.invokeLater { w.dispatchEvent(WindowEvent(w, WindowEvent.WINDOW_CLOSING)) }; delay(1500)
-                check(!app.inForeground && !w.isVisible) { "Fenster ist noch da" }
+                check(!app.inForeground && !w.isVisible) { "Fenster ist noch da: offen=${app.inForeground}, sichtbar=${w.isVisible}" }
                 File(PcPaths.cache, "zeigen").writeText("1"); delay(2500)
                 check(app.inForeground && w.isVisible) { "Fenster kam nicht zurück" }; "geht"
             }
