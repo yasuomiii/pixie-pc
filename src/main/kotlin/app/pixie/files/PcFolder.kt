@@ -13,17 +13,23 @@ import java.nio.file.StandardCopyOption
  * Gelöschtes landet im Papierkorb. Überschrieben wird nie.
  */
 class PcFolder(rootFile: File, private val trash: (File) -> Boolean = ::toTrash) : Folder {
-    private val root: File = rootFile.canonicalFile
+    private val root: File = rootFile.toPath().toRealPath().toFile()
+
+    /** Der wirkliche Ort, alle Verknüpfungen aufgelöst. Gibt es die Datei noch nicht, zählt der nächste vorhandene Ordner darüber. */
+    private fun real(x: File): java.nio.file.Path {
+        var p: File = x.absoluteFile
+        while (!Files.exists(p.toPath(), LinkOption.NOFOLLOW_LINKS)) p = p.parentFile ?: break
+        return p.toPath().toRealPath()
+    }
 
     private fun f(path: String): File {
         val x = File(root, FolderOps.clean(path))
-        val real = x.canonicalFile
-        require(real == root || real.toPath().startsWith(root.toPath())) { "„$path“ führt aus dem freigegebenen Ordner heraus." }
+        require(real(x).startsWith(root.toPath())) { "„$path“ führt aus dem freigegebenen Ordner heraus." }
         return x
     }
     private fun need(path: String) = f(path).also { require(it.exists()) { "„$path“ gibt es nicht." } }
     private fun entry(x: File) = FolderEntry(x.relativeTo(root).path.replace(File.separatorChar, '/'), x.isDirectory, x.length(), x.lastModified())
-    private fun inside(x: File) = !Files.isSymbolicLink(x.toPath()) && x.canonicalFile.toPath().startsWith(root.toPath())
+    private fun inside(x: File) = !Files.isSymbolicLink(x.toPath()) && try { real(x).startsWith(root.toPath()) } catch (_: java.io.IOException) { false }
 
     override fun list(path: String): List<FolderEntry> {
         val d = need(path); require(d.isDirectory) { "„$path“ ist kein Ordner." }
@@ -49,7 +55,7 @@ class PcFolder(rootFile: File, private val trash: (File) -> Boolean = ::toTrash)
 
         /** Warum dieser Ordner zu groß oder zu heikel ist, oder null. */
         fun refuse(dir: File): String? {
-            val d = dir.canonicalFile
+            val d = try { dir.toPath().toRealPath().toFile() } catch (_: java.io.IOException) { return "Diesen Ordner gibt es nicht." }
             fun env(n: String) = System.getenv(n)?.let { File(it).canonicalFile }
             val home = File(System.getProperty("user.home")).canonicalFile
             val system = listOfNotNull(env("WINDIR"), env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramData"), env("APPDATA")?.parentFile, PcPaths.root.canonicalFile)

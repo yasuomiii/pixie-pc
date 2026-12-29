@@ -114,7 +114,7 @@ object Folders {
     fun choose(app: PixieApp, dir: File?): String? {
         if (dir == null) { app.prefs.setFolderUri(""); return null }
         PcFolder.refuse(dir)?.let { return it }
-        app.prefs.setFolderUri(dir.canonicalPath)
+        app.prefs.setFolderUri(dir.toPath().toRealPath().toString())
         return null
     }
 
