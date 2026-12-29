@@ -170,7 +170,7 @@ fun ChatScreen(
     val voice = remember { app.pixie.voice.VoiceInput(context) }
     val listening by voice.listening.collectAsState()
     val level by voice.level.collectAsState()
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voice.stop() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voice.cancel() } }
 
     fun ingest(uris: List<android.net.Uri>) {
         scope.launch {
@@ -186,7 +186,22 @@ fun ChatScreen(
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickImages()) { uris -> if (uris.isNotEmpty()) ingest(uris.take(6)) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) ingest(uris.take(6)) }
-    fun onMicTap() { Toast.makeText(context, "Spracheingabe kommt am PC in einer späteren Version.", Toast.LENGTH_SHORT).show() }
+    var showMicExplain by remember { mutableStateOf(false) }
+    val writing by voice.writing.collectAsState()
+    fun beginVoice() {
+        val base = input.trim()
+        voice.start(onText = { t, _ -> input = (base + " " + t).trim() }, onEnd = { err -> if (err != null) Toast.makeText(context, app.pixie.voice.VoiceInput.message(err), Toast.LENGTH_LONG).show() })
+    }
+    fun onMicTap() {
+        val p = voice.problem()
+        when {
+            listening -> voice.stop()
+            writing -> {}
+            p != null -> Toast.makeText(context, app.pixie.voice.VoiceInput.message(p), Toast.LENGTH_LONG).show()
+            pixieApp.prefs.autopilotState("mic_ok").isEmpty() -> showMicExplain = true
+            else -> beginVoice()
+        }
+    }
 
     // Beim Senden oder wenn eine Antwort beginnt, ruhig nach unten rutschen.
     val newestId = messages?.lastOrNull()?.id
@@ -273,7 +288,7 @@ fun ChatScreen(
                 onPlus = { showAttach = true },
                 attachments = pending,
                 onRemoveAttachment = { pending.remove(it) },
-                busyIngest = ingesting,
+                busyIngest = ingesting || writing,
                 note = attachNote,
                 listening = listening,
                 level = level,
@@ -295,6 +310,16 @@ fun ChatScreen(
                 PixieButton("Bilder auswählen", { dismiss(); gallery.launch(Unit) }, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, icon = PIcon.Image)
                 PixieButton("Datei (PDF, Word, Excel, Text …)", { dismiss(); filePicker.launch(app.pixie.ai.Attachments.pickable) }, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, icon = PIcon.File)
                 PixieButton("Optionen des Gesprächs", { dismiss(); showOptions = true }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, icon = PIcon.Sliders)
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+    if (showMicExplain) {
+        PixieSheet(onDismiss = { showMicExplain = false }) { dismiss ->
+            Column(Modifier.padding(horizontal = Space.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PText("Darf ich zuhören?", Pixie.type.title2)
+                PText("Das Mikrofon ist nur an, solange du sprichst. Nach einer kurzen Pause höre ich auf. Zum Aufschreiben geht die Aufnahme an deinen KI-Anbieter (Groq oder Gemini). Pixie selbst speichert sie nicht.", Pixie.type.callout, color = Pixie.colors.textSecondary, maxLines = 6)
+                PixieButton("Verstanden, zuhören", { dismiss(); pixieApp.prefs.setAutopilotState("mic_ok", "1"); beginVoice() }, Modifier.fillMaxWidth(), icon = PIcon.Mic, accent = accent)
                 Spacer(Modifier.height(4.dp))
             }
         }

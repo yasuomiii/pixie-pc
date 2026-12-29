@@ -3,6 +3,8 @@ package app.pixie.notify
 import android.content.Context
 import app.pixie.data.TaskEntity
 import app.pixie.util.runCatchingC
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Benachrichtigungen über den Infobereich von Windows (unten rechts). Ein Klick öffnet Pixie im passenden Bereich. */
 @Suppress("UNUSED_PARAMETER")
@@ -16,7 +18,10 @@ object Notifier {
 
     private fun post(title: String, text: String, target: String) { runCatchingC { sink?.invoke(Note(title.take(60), text.take(240), target)) } }
 
-    fun showReminder(ctx: Context, t: TaskEntity) = post("Erinnerung", t.title + if (t.notes.isNotBlank()) "\n" + t.notes else "", "tasks")
+    /** Offene Erinnerungen, die als kleine Fenster unten rechts stehen. */
+    val reminders = MutableStateFlow<List<TaskEntity>>(emptyList())
+    fun showReminder(ctx: Context, t: TaskEntity) { reminders.update { l -> l.filter { it.id != t.id } + t }; runCatchingC { java.awt.Toolkit.getDefaultToolkit().beep() } }
+    fun dismiss(id: String) = reminders.update { l -> l.filter { it.id != id } }
     fun showApprovalWaiting(ctx: Context, title: String) = post("Pixie wartet auf dich", title, "approvals")
     fun showDigest(ctx: Context, text: String) = post("Dein Tag mit Pixie", text, "tasks")
     fun showWatch(ctx: Context, id: String, title: String, text: String) = post(title, text, "watch")

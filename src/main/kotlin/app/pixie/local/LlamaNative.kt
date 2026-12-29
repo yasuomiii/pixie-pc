@@ -10,13 +10,13 @@ object LlamaNative {
     val loadError: String? by lazy {
         try {
             val own = System.getProperty("pixie.llama.lib")
-            if (own != null) System.load(own) else System.loadLibrary(if (fastCpu()) "pixiellama_fast" else "pixiellama")
+            System.load(own ?: File(System.getProperty("compose.application.resources.dir") ?: throw IllegalStateException("Der Rechenteil für lokale Modelle fehlt"), if (fastCpu()) "pixiellama_fast.dll" else "pixiellama.dll").path)
             null
         } catch (e: Throwable) { e.message ?: "unbekannt" }
     }
 
-    /** Neuere Prozessoren (auch Tensor G5) können Matrizen viel schneller rechnen. Auf älteren würde diese Variante abstürzen. */
-    private fun fastCpu(): Boolean = try { supportsFast(File("/proc/cpuinfo").readText()) } catch (_: Exception) { false }
+    /** Kann der Prozessor AVX2? Dann rechnet er deutlich schneller. Auf älteren würde diese Variante abstürzen. */
+    private fun fastCpu(): Boolean = try { com.sun.jna.NativeLibrary.getInstance("kernel32").getFunction("IsProcessorFeaturePresent").invokeInt(arrayOf<Any>(40)) != 0 } catch (_: Throwable) { false }
 
     /** Nur wenn jeder Kern alle drei Fähigkeiten meldet. */
     fun supportsFast(cpuinfo: String): Boolean {

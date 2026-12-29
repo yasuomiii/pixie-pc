@@ -255,8 +255,15 @@ fun SettingsScreen(vm: SettingsViewModel, bottomPad: Dp, onBack: (() -> Unit)? =
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val sched = (ctx.applicationContext as app.pixie.PixieApp).scheduler
             GroupCard {
-                SettingRow("Meldungen", subtitle = "Pixie meldet sich unten rechts im Infobereich. Das geht auch, wenn das Fenster zu ist. Nur nach „Beenden“ oder bei ausgeschaltetem PC nicht: Verpasste Erinnerungen kommen dann beim nächsten Start.", icon = PIcon.Info)
+                SettingRow("Meldungen", subtitle = "Pixie meldet sich unten rechts. Das geht auch, wenn das Fenster zu ist. Nur nach „Beenden“ oder bei ausgeschaltetem PC nicht: Verpasste Erinnerungen kommen dann beim nächsten Start.", icon = PIcon.Info)
                 Hairline(Modifier.padding(start = 54.dp))
+                if (app.pixie.pc.Autostart.possible) {
+                    var auto by remember { mutableStateOf(app.pixie.pc.Autostart.isOn()) }
+                    SettingRow("Mit Windows starten", subtitle = "Pixie startet beim Anmelden leise unten rechts, damit keine Erinnerung verloren geht.", icon = PIcon.Refresh, trailing = {
+                        PixieSwitch(auto, { on -> runCatchingC { app.pixie.pc.Autostart.set(on) }; auto = app.pixie.pc.Autostart.isOn() })
+                    })
+                    Hairline(Modifier.padding(start = 54.dp))
+                }
                 SettingRow(
                     "Tägliche Übersicht", subtitle = "Eine kurze Nachricht mit deinen Aufgaben für heute, nur wenn etwas ansteht.", icon = PIcon.Clock,
                     trailing = { PixieSwitch(digest, { on -> prefs.setDigest(on); sched.scheduleDigest(on, digestTime)}) },
@@ -280,6 +287,12 @@ fun SettingsScreen(vm: SettingsViewModel, bottomPad: Dp, onBack: (() -> Unit)? =
                 SettingRow("Automatisch wechseln", subtitle = "Bei Limit oder Ausfall fragt Pixie den nächsten Gratis-Anbieter.", icon = PIcon.Refresh, trailing = { PixieSwitch(fallback, prefs::setAutoFallback) })
                 Hairline(Modifier.padding(start = 54.dp))
                 SettingRow("Unter-Agenten", subtitle = "Bis zu drei Helfer gleichzeitig: Recherche, Browser, Dateien, Programmieren, Planen und Prüfen. Gut für große Aufträge, verbraucht aber das Gratis-Limit deutlich schneller.", icon = PIcon.Grid, trailing = { PixieSwitch(subAgents, prefs::setSubAgents) })
+                Hairline(Modifier.padding(start = 54.dp))
+                val appF = androidx.compose.ui.platform.LocalContext.current.applicationContext as PixieApp
+                val folder by prefs.folderUri.collectAsState()
+                SettingRow("Ordner auf dem PC", subtitle = if (folder.isEmpty()) "Pixie darf dann in genau diesem Ordner suchen und lesen. Ändern nur nach deiner Freigabe, Gelöschtes landet im Papierkorb." else "Freigegeben: $folder. Änderungen nur nach deiner Freigabe.", icon = PIcon.Folder, trailing = {
+                    PixieButton(if (folder.isEmpty()) "Auswählen" else "Trennen", { if (folder.isEmpty()) appF.folderRequest.value = true else app.pixie.files.Folders.choose(appF, null) }, kind = ButtonKind.Secondary, compact = true)
+                })
                 Hairline(Modifier.padding(start = 54.dp))
                 if (PcFeatures.VOICE) SettingRow("Antworten vorlesen", subtitle = "Pixie liest neue Antworten laut vor. Einzelne Antworten kannst du auch per Lautsprecher-Symbol vorlesen lassen.", icon = PIcon.Speaker, trailing = { PixieSwitch(autoSpeak, prefs::setAutoSpeak) })
                 Hairline(Modifier.padding(start = 54.dp))

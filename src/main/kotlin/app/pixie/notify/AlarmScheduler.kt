@@ -17,6 +17,7 @@ import java.time.ZoneId
  */
 class AlarmScheduler(private val app: PixieApp) {
     private class Alarm(val at: Long, val action: String, val id: String)
+    private companion object { const val SNOOZED = "snooze_" }
     private val alarms = HashMap<String, Alarm>()
     private val sp = app.getSharedPreferences("pixie_alarms", 0)
 
@@ -38,6 +39,7 @@ class AlarmScheduler(private val app: PixieApp) {
     }
 
     private suspend fun fire(action: String, id: String) {
+        if (action == Reminders.SNOOZE_FIRE) sp.edit().remove(SNOOZED + id).apply()
         try { Reminders.handle(app, action, id) } catch (e: CancellationException) { throw e } catch (e: Exception) { AppLog.e("Wecker", e) }
     }
 
@@ -46,7 +48,13 @@ class AlarmScheduler(private val app: PixieApp) {
         val since = sp.getLong("alive", 0L).takeIf { it > 0 } ?: return
         val now = System.currentTimeMillis()
         val missed = repo.tasks.getAll().filter { t -> t.remind && !t.done && (t.dueAt ?: 0L) in since until now }
-        app.appScope.launch { app.ready.await(); delay(4_000); missed.forEach { fire(Reminders.FIRE, it.id) } }
+        // Verschobene Erinnerungen überstehen einen Neustart. Vergangene klingeln dann sofort.
+        sp.all.keys.filter { it.startsWith(SNOOZED) }.forEach { k -> val id = k.removePrefix(SNOOZED); set("snooze$id", Alarm(sp.getLong(k, now), Reminders.SNOOZE_FIRE, id)) }
+        // War der PC zur Zeit der Tagesübersicht aus, kommt sie bis zu fünf Stunden später noch.
+        val minutes = app.prefs.digestTime.value
+        val digestAt = millis(LocalDateTime.now().withHour(minutes / 60).withMinute(minutes % 60).withSecond(0).withNano(0))
+        val lateDigest = app.prefs.digestEnabled.value && digestAt in since until now && now - digestAt < 5 * 3_600_000L
+        app.appScope.launch { app.ready.await(); delay(4_000); missed.forEach { fire(Reminders.FIRE, it.id) }; if (lateDigest) fire(Reminders.DIGEST, "daily") }
     }
 
     private fun set(key: String, a: Alarm) = synchronized(alarms) { alarms[key] = a }
@@ -54,11 +62,18 @@ class AlarmScheduler(private val app: PixieApp) {
 
     fun schedule(t: TaskEntity, now: Long = System.currentTimeMillis()) {
         val due = t.dueAt
-        if (!t.remind || t.done || due == null || due <= now) { cancel(t.id); return }
+        if (!t.remind || t.done) { cancel(t.id); return }
+        if (due == null || due <= now) { drop("fire${t.id}"); return }
         set("fire${t.id}", Alarm(due, Reminders.FIRE, t.id))
     }
 
-    fun cancel(taskId: String) = drop("fire$taskId")
+    fun cancel(taskId: String) { drop("fire$taskId"); drop("snooze$taskId"); if (sp.getLong(SNOOZED + taskId, 0L) > 0) sp.edit().remove(SNOOZED + taskId).apply(); Notifier.dismiss(taskId) }
+
+    fun snooze(taskId: String, minutes: Int) {
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        sp.edit().putLong(SNOOZED + taskId, at).apply()
+        set("snooze$taskId", Alarm(at, Reminders.SNOOZE_FIRE, taskId))
+    }
 
     suspend fun rescheduleAll(repo: PixieRepository) {
         val now = System.currentTimeMillis()

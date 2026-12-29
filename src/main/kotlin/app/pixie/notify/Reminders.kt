@@ -15,13 +15,16 @@ import app.pixie.util.runCatchingC
 /** Was passiert, wenn ein Wecker klingelt. */
 object Reminders {
     const val FIRE = "fire"
+    const val SNOOZE_FIRE = "snooze_fire"
+    const val DONE = "done"
+    const val SNOOZE = "snooze"
     const val DIGEST = "digest"
     const val TIMESHEET = "timesheet"
 
     suspend fun handle(app: PixieApp, action: String, taskId: String) {
         val repo = app.repo
         when (action) {
-            FIRE -> {
+            FIRE, SNOOZE_FIRE -> {
                 val t = repo.tasks.get(taskId) ?: return
                 if (t.done || !t.remind) return
                 if (t.job) {
@@ -32,10 +35,20 @@ object Reminders {
                     repo.addLog(LogKind.REMINDER, "Erinnerung ausgelöst: ${t.title}")
                 }
                 // Wiederkehrende rücken sofort zum nächsten Termin vor, damit auch morgen wieder erinnert wird.
-                if (t.repeat != Repeat.NONE) {
+                if (action == FIRE && t.repeat != Repeat.NONE) {
                     TaskLogic.nextDue(t)?.let { repo.saveTask(t.copy(dueAt = it)) }
                 }
                 // Einmalige automatische Aufgaben gelten erst nach einem erfolgreichen Lauf als erledigt (macht der Worker).
+            }
+            DONE -> {
+                val t = repo.tasks.get(taskId) ?: return
+                // Wiederkehrende wurden schon beim Auslösen vorgerückt: hier nur bestätigen.
+                if (t.repeat == Repeat.NONE) repo.completeTask(taskId)
+                repo.addLog(LogKind.REMINDER, "Als erledigt markiert: ${t.title}")
+            }
+            SNOOZE -> {
+                app.scheduler.snooze(taskId, 15)
+                repo.tasks.get(taskId)?.let { repo.addLog(LogKind.REMINDER, "Erinnerung verschoben (15 Minuten): ${it.title}") }
             }
             DIGEST -> {
                 // Nächsten Tag zuerst planen, dann die KI-Übersicht als eigenen Arbeitsauftrag erstellen (dauert länger als ein Empfänger darf).

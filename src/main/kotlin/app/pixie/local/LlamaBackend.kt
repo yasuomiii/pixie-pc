@@ -50,7 +50,7 @@ class ThinkFilter(private val out: (String) -> Unit) {
 }
 
 /** GGUF-Modelle über llama.cpp, gerechnet auf dem Prozessor. */
-class LlamaBackend(private val threads: Int = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)) {
+class LlamaBackend(private val threads: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 8)) {
     private var handle = 0L
     private var loaded: String? = null
     private var noThinkPrefix = false

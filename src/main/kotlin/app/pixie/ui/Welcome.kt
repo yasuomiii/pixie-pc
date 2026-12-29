@@ -46,7 +46,7 @@ fun WelcomeSheet(app: PixieApp, onSettings: () -> Unit, onLocal: () -> Unit) {
             }
             PText("Wie soll ich heißen?", Pixie.type.subhead, color = c.textSecondary)
             PixieTextField(name, { name = it.take(24) }, placeholder = "Pixie")
-            PText("Zum Loslegen brauche ich einen kostenlosen Gemini-Schlüssel von Google AI Studio. Deine Daten vom Handy holst du später in den Einstellungen unter „Sicherung“ herüber.", Pixie.type.footnote, color = c.textSecondary, maxLines = 5)
+            PText("Zum Loslegen brauche ich einen kostenlosen Gemini-Schlüssel von Google AI Studio oder ein Modell direkt auf deinem PC (läuft auch ohne Internet). Deine Daten vom Handy holst du später in den Einstellungen unter „Sicherung“ herüber.", Pixie.type.footnote, color = c.textSecondary, maxLines = 5)
             PixieButton("Gemini-Schlüssel eintragen", { finish(); dismiss(); onSettings() }, Modifier.fillMaxWidth(), icon = PIcon.Lock)
             if (PcFeatures.LOCAL_MODELS) PixieButton("Auch ohne Internet: lokal einrichten", { finish(); dismiss(); onLocal() }, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, icon = PIcon.Phone)
             PixieButton("Erstmal umsehen", { finish(); dismiss() }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)

@@ -106,9 +106,17 @@ object ManageFile : AgentTool {
 
 /** Der freigegebene Ordner auf dem PC. */
 object Folders {
-    /** Am PC noch nicht eingebaut, die Werkzeuge dafür werden nicht angeboten. */
-    fun current(@Suppress("UNUSED_PARAMETER") app: PixieApp): Folder? = null
-    fun label(@Suppress("UNUSED_PARAMETER") ctx: Context, path: String): String = path.substringAfterLast(java.io.File.separatorChar).ifEmpty { "Ordner" }
+    /** Der freigegebene Ordner oder null. In den Einstellungen steht nur sein Pfad. */
+    fun current(app: PixieApp): Folder? = app.prefs.folderUri.value.ifEmpty { null }?.let(::File)?.takeIf { it.isDirectory && PcFolder.refuse(it) == null }?.let { PcFolder(it) }
+    fun label(@Suppress("UNUSED_PARAMETER") ctx: Context, path: String): String = File(path).name.ifEmpty { "Ordner" }
+
+    /** Merkt sich den Ordner. Gibt den Grund zurück, wenn er zu groß oder zu heikel ist. */
+    fun choose(app: PixieApp, dir: File?): String? {
+        if (dir == null) { app.prefs.setFolderUri(""); return null }
+        PcFolder.refuse(dir)?.let { return it }
+        app.prefs.setFolderUri(dir.canonicalPath)
+        return null
+    }
 
     internal fun missing(app: PixieApp): ToolOutcome {
         if (!app.inForeground) return ToolOutcome("Es ist noch kein Ordner freigegeben. Die Person muss Pixie öffnen, dann kann sie einen auswählen.", null)

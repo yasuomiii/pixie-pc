@@ -585,7 +585,6 @@ class Stage22Test {
         assertTrue(all.first { it.name == "browser_open" }.description.contains("EIGENEN Browser"))
         val sel = app.pixie.local.LocalTools.select("Öffne youtube.com und such KuchenTV", all).map { it.name }
         assertTrue(sel.toString(), sel.indexOf("browser_open") in 0..2 && sel.contains("browser_click"))
-        // Solange der eigene Browser am PC fehlt, darf die Anweisung ihn nicht versprechen.
-        assertFalse(app.pixie.ai.Prompt.system("Pixie", null, false, false).contains("EIGENEN Browser"))
+        assertTrue(app.pixie.ai.Prompt.system("Pixie", null, false, false).contains("EIGENEN Browser"))
     }
 }

@@ -50,7 +50,7 @@ class LocalLlm(private val ctx: Context) {
     val loaded: StateFlow<String?> = _loaded
 
     /** Kann dieses Modell Bilder ansehen? */
-    fun supportsImages(path: String) = path.endsWith(".litertlm")
+    fun supportsImages(@Suppress("UNUSED_PARAMETER") path: String) = false
 
     /** Gibt den Speicher frei, sobald keine Antwort mehr läuft. Mitten in einer Rechnung wäre es ein Absturz. */
     fun release() { scope.launch { lock.withLock { freeAll() } } }

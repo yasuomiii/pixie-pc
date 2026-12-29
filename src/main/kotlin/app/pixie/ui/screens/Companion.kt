@@ -83,6 +83,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
     private var sawSpeaking = false
 
     init {
+        viewModelScope.launch { voice.writing.collect { if (it && _state.value == CompanionState.Listening) _state.value = CompanionState.Thinking } }
         viewModelScope.launch {
             pixie.speaker.speaking.collect { id ->
                 if (_state.value == CompanionState.Speaking) {
@@ -105,14 +106,14 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             onEnd = { err ->
                 val t = _transcript.value.trim()
                 if (err == null && t.isNotEmpty()) send(t)
-                else { _state.value = CompanionState.Idle; if (err != null) _error.value = "Das Zuhören hat nicht geklappt." }
+                else { _state.value = CompanionState.Idle; if (err != null) _error.value = app.pixie.voice.VoiceInput.message(err) }
             },
         )
     }
 
-    fun stopListening() { voice.stop(); if (_state.value == CompanionState.Listening) { val t = _transcript.value.trim(); if (t.isNotEmpty()) send(t) else _state.value = CompanionState.Idle } }
+    fun stopListening() { voice.stop(); if (_state.value == CompanionState.Listening) _state.value = CompanionState.Thinking }
 
-    fun stopAll() { voice.stop(); pixie.speaker.stop(); _handsFree.value = false; _state.value = CompanionState.Idle }
+    fun stopAll() { voice.cancel(); pixie.speaker.stop(); _handsFree.value = false; _state.value = CompanionState.Idle }
 
     private fun send(text: String) {
         _state.value = CompanionState.Thinking
@@ -126,7 +127,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { voice.stop(); pixie.speaker.stop() }
+    override fun onCleared() { voice.cancel(); pixie.speaker.stop() }
 }
 
 @Composable
@@ -144,6 +145,7 @@ fun CompanionScreen(vm: CompanionViewModel, onBack: () -> Unit) {
     val defaultId by app.prefs.defaultPersona.collectAsState()
     val acc = Accents.byId(persona.firstOrNull { it.id == defaultId }?.accent ?: 0)
     val name by app.prefs.agentName.collectAsState()
+    var explain by remember { mutableStateOf(false) }
 
     val t = rememberInfiniteTransition(label = "speak")
     val rhythm by t.animateFloat(0.15f, 0.9f, infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "rhythm")
@@ -154,7 +156,8 @@ fun CompanionScreen(vm: CompanionViewModel, onBack: () -> Unit) {
         when {
             state == CompanionState.Listening -> vm.stopListening()
             state == CompanionState.Speaking -> vm.stopAll()
-            !vm.canListen() -> android.widget.Toast.makeText(ctx, "Spracherkennung gibt es auf diesem Gerät nicht.", android.widget.Toast.LENGTH_LONG).show()
+            vm.voice.problem() != null -> android.widget.Toast.makeText(ctx, app.pixie.voice.VoiceInput.message(vm.voice.problem()!!), android.widget.Toast.LENGTH_LONG).show()
+            app.prefs.autopilotState("mic_ok").isEmpty() -> explain = true
             else -> vm.startListening()
         }
     }
@@ -196,4 +199,13 @@ fun CompanionScreen(vm: CompanionViewModel, onBack: () -> Unit) {
         }
     }
 
+    if (explain) {
+        PixieSheet(onDismiss = { explain = false }) { dismiss ->
+            Column(Modifier.padding(horizontal = Space.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PText("Darf ich zuhören?", Pixie.type.title2)
+                PText("Das Mikrofon ist nur an, solange du sprichst. Zum Aufschreiben geht die Aufnahme an deinen KI-Anbieter (Groq oder Gemini). Pixie selbst speichert sie nicht.", Pixie.type.callout, color = c.textSecondary, maxLines = 5)
+                PixieButton("Verstanden, zuhören", { dismiss(); app.prefs.setAutopilotState("mic_ok", "1"); vm.startListening() }, Modifier.fillMaxWidth(), icon = PIcon.Mic, accent = acc)
+            }
+        }
+    }
 }

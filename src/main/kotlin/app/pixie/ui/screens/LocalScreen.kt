@@ -172,10 +172,10 @@ fun LocalScreen(vm: LocalViewModel, onBack: () -> Unit) {
     val importUi by vm.models.importState.collectAsState()
     val lastImport by vm.lastImport.collectAsState()
     val allModels = remember(tick, dl, selectedId, importUi) { vm.models.allModels() }
-    val model = remember(allModels, selectedId) { vm.models.find(selectedId) ?: LocalCatalog.gemma1b }
+    val model = remember(allModels, selectedId) { vm.models.find(selectedId) ?: LocalCatalog.qwen2b }
     val ready = remember(dl, tick, selectedId) { vm.models.isReady(model) }
     var token by rememberSaveable { mutableStateOf("") }
-    var wifiOnly by rememberSaveable { mutableStateOf(true) }
+    var wifiOnly by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val acc = Accents.all[4]
     val busy = dl.phase == Phase.Running || dl.phase == Phase.Waiting || dl.phase == Phase.Verifying
@@ -188,7 +188,7 @@ fun LocalScreen(vm: LocalViewModel, onBack: () -> Unit) {
         ) {
             Card {
                 PText("Pixie ohne Internet", Pixie.type.headline)
-                PText("Ein Modell läuft direkt auf deinem PC und benutzt dieselben Werkzeuge wie die Cloud. Für Websuche und Browser braucht es Internet. Bei langen Aufgaben ist es schwächer als Gemini. Bilder verstehen die Gemma-4-Modelle. Nach fünf Minuten ohne Frage gibt Pixie den Arbeitsspeicher wieder frei.", Pixie.type.footnote, color = c.textSecondary)
+                PText("Ein Modell läuft direkt auf deinem PC und benutzt dieselben Werkzeuge wie die Cloud. Für Websuche und Browser braucht es Internet. Bei langen Aufgaben ist es schwächer als Gemini. Bilder verstehen diese Modelle nicht. Gerechnet wird auf dem Prozessor, je nach PC kann eine Antwort dauern. Nach fünf Minuten ohne Frage gibt Pixie den Arbeitsspeicher wieder frei.", Pixie.type.footnote, color = c.textSecondary)
             }
 
             PText("MODELL", Pixie.type.caption2, Modifier.padding(start = 4.dp), color = c.textTertiary)
@@ -201,7 +201,7 @@ fun LocalScreen(vm: LocalViewModel, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        PText(m.title + if (m.id == LocalCatalog.gemma1b.id) "  (klein, mit Anleitung)" else "", Pixie.type.headline, maxLines = 2)
+                        PText(m.title, Pixie.type.headline, maxLines = 2)
                         PText(m.blurb, Pixie.type.footnote, color = c.textSecondary, maxLines = 3)
                         PText(m.sizeLabel + (if (vm.models.isReady(m)) " · auf dem PC" else "") + (if (inMemory == vm.models.file(m).absolutePath) " · im Arbeitsspeicher" else ""), Pixie.type.numberSmall, color = c.textTertiary)
                         val fit = ModelFit.check(m.bytes, totalMem)
@@ -215,7 +215,7 @@ fun LocalScreen(vm: LocalViewModel, onBack: () -> Unit) {
             val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> if (u != null) vm.importModel(u) }
             Card {
                 PText("Eigene Modelldatei", Pixie.type.headline)
-                PText("Du hast schon ein Modell auf dem PC, als .gguf, .litertlm oder .task? Wähl die Datei aus, ich kopiere sie einmal in den App-Speicher. Das dauert ein bis zwei Minuten und braucht kurz doppelt so viel Platz.", Pixie.type.footnote, color = c.textSecondary)
+                PText("Du hast schon ein Modell auf dem PC, als .gguf-Datei? Wähl die Datei aus, ich kopiere sie einmal in den App-Speicher. Das dauert ein bis zwei Minuten und braucht kurz doppelt so viel Platz.", Pixie.type.footnote, color = c.textSecondary)
                 if (importUi.phase == Phase.Running) {
                     PixieProgressBar(importUi.fraction, accent = acc)
                     PText("Kopiere … ${importUi.done / 1_000_000} von ${importUi.total / 1_000_000} MB", Pixie.type.numberSmall, color = c.textSecondary)
@@ -264,13 +264,7 @@ fun LocalScreen(vm: LocalViewModel, onBack: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         when (st) {
                             0 -> {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        PText("Nur im WLAN laden", Pixie.type.body)
-                                        PText("Die Datei ist ${model.sizeLabel} groß. Ohne WLAN wartet Pixie, bis eins da ist.", Pixie.type.footnote, color = c.textSecondary, maxLines = 3)
-                                    }
-                                    PixieSwitch(wifiOnly, { wifiOnly = it })
-                                }
+                                PText("Die Datei ist ${model.sizeLabel} groß und wird nur einmal geladen.", Pixie.type.footnote, color = c.textSecondary)
                                 val ok = !model.gated || (check as? CheckUi.Result)?.ok == true
                                 PixieButton("Herunterladen (${model.sizeLabel})", { vm.start(model, wifiOnly) }, Modifier.fillMaxWidth(), icon = PIcon.Download, accent = acc, enabled = ok && ModelFit.check(model.bytes, totalMem) != ModelFit.Fit.TOO_BIG)
                                 if (!ok) PText("Erst Schritt 1 und 2 erledigen und prüfen lassen.", Pixie.type.footnote, color = c.textTertiary)

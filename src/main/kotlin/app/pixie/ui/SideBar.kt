@@ -82,6 +82,7 @@ fun SideBar(app: PixieApp, tab: Int, route: String?, onTab: (Int) -> Unit, onOpe
             }.forEach { e -> SideItem(e.icon, e.title, route == e.route, badge = if (e.route == "approvals") pending else 0) { onOpen(e.route) } }
             Spacer(Modifier.height(16.dp))
             SideItem(PIcon.Sparkles, "Personas", route == "personas" || route.orEmpty().startsWith("persona/")) { onOpen("personas") }
+            if (PcFeatures.VOICE) SideItem(PIcon.Speaker, "Companion", route == "companion") { onOpen("companion") }
             SideItem(PIcon.Link, "Zusatzmodule", route == "modules") { onOpen("modules") }
             SideItem(PIcon.Sliders, "Einstellungen", route == "settings") { onOpen("settings") }
         }

@@ -45,6 +45,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pixie.CrashReporter
+import app.pixie.files.Folders
 import app.pixie.PixieApp
 import app.pixie.data.Defaults
 import app.pixie.ui.components.LocalAnimScope
@@ -125,9 +126,22 @@ private fun PixieNav(app: PixieApp, splashDone: Boolean) {
             "tasks" -> { tab = 1; nav.popBackStack("main", false) }
             "approvals" -> nav.navigate("approvals")
             "chat", "watch", "timesheet" -> { tab = 0; nav.popBackStack("main", false) }
-            "local", "settings", "personas", "conversations", "notes", "projects", "memory", "modules", "activity" -> nav.navigate(openReq!!) { launchSingleTop = true }
+            "local", "companion", "settings", "personas", "conversations", "notes", "projects", "memory", "modules", "activity" -> nav.navigate(openReq!!) { launchSingleTop = true }
         }
         if (openReq != null) app.openRequest.value = null
+    }
+    // Pixie oder die Einstellungen bitten um die Auswahl eines Ordners.
+    val askFolder by app.folderRequest.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(askFolder) {
+        if (!askFolder) return@LaunchedEffect
+        app.folderRequest.value = false
+        java.awt.EventQueue.invokeLater {
+            val d = javax.swing.JFileChooser(java.io.File(System.getProperty("user.home"), "Downloads")).apply { dialogTitle = "Welchen Ordner darf Pixie benutzen?"; fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY; approveButtonText = "Freigeben" }
+            if (d.showDialog(java.awt.Frame.getFrames().firstOrNull { it.isActive }, "Freigeben") == javax.swing.JFileChooser.APPROVE_OPTION) {
+                val why = Folders.choose(app, d.selectedFile)
+                android.widget.Toast.makeText(app, why ?: "Freigegeben: ${d.selectedFile.name}", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     ShareHandler(
         app,

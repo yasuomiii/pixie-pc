@@ -1,6 +1,7 @@
 // Schmale Brücke zwischen Kotlin (app.pixie.local.LlamaNative) und llama.cpp.
 // Texte gehen als UTF-8-Bytes hin und her, damit Umlaute und Emojis auch an Token-Grenzen heil bleiben.
 #include <jni.h>
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <vector>

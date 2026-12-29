@@ -48,6 +48,6 @@ class Stage5Test {
 
     @Test fun catalogHasExactSizesAndChecksums() {
         LocalCatalog.all.forEach { assertTrue(it.bytes > 100_000_000L); assertEquals(64, it.sha256.length) }
-        assertEquals("gemma3-1b", LocalCatalog.byId("unbekannt").id)
+        assertEquals("qwen3.5-2b", LocalCatalog.byId("unbekannt").id); assertTrue(LocalCatalog.all.all { it.file.endsWith(".gguf") && !it.gated })
     }
 }

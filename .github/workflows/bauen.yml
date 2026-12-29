@@ -24,12 +24,19 @@ jobs:
   windows:
     if: ${{ contains(github.event.head_commit.message, '[windows]') }}
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
+      - name: Rechenteil für lokale Modelle (nur neu, wenn sich etwas geändert hat)
+        id: dll
+        uses: actions/cache@v4
+        with: { path: resources-pc, key: "dll-${{ hashFiles('native/**') }}" }
+      - if: steps.dll.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: native\bauen-windows.ps1
       - name: Testen und bauen
         run: .\gradlew.bat test packageExe --console=plain
       - name: Installieren und das fertige Programm sich selbst prüfen lassen
@@ -42,7 +49,7 @@ jobs:
           if ($i.ExitCode -ne 0) { throw "Installation fehlgeschlagen: $($i.ExitCode)" }
           $exe = Join-Path $env:LOCALAPPDATA 'Pixie\Pixie.exe'
           $p = Start-Process $exe -ArgumentList "--selbsttest=$env:GITHUB_WORKSPACE\pruefung" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 99 } else { $code = $p.ExitCode }
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); $code = 99 } else { $code = $p.ExitCode }
           Get-Content pruefung\*.txt -ErrorAction SilentlyContinue
           if ($code -ne 0) { throw "Selbsttest fehlgeschlagen: $code" }
       - name: Unter Releases ablegen
@@ -51,3 +58,12 @@ jobs:
         run: |
           Compress-Archive pruefung\* pruefbilder.zip
           gh release create "v1.0.$env:GITHUB_RUN_NUMBER" (Get-ChildItem build\compose\binaries\main\exe\*.exe)[0].FullName pruefbilder.zip --title "Pixie 1.0.$env:GITHUB_RUN_NUMBER" --notes "Lade die Datei Pixie-1.0.$env:GITHUB_RUN_NUMBER.exe herunter. Die Datei pruefbilder.zip zeigt nur die automatische Prüfung."
+      - name: Bilder einer gescheiterten Prüfung
+        if: failure()
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if (Test-Path pruefung) {
+            Compress-Archive pruefung\* pruefbilder.zip -Force
+            gh release create "pruefung-$env:GITHUB_RUN_NUMBER" pruefbilder.zip --prerelease --title "Gescheiterte Prüfung $env:GITHUB_RUN_NUMBER" --notes "Nur Bilder, kein Programm."
+          }

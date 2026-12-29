@@ -80,21 +80,24 @@ fun main(args: Array<String>) {
         return
     }
     selfTest?.let { SelfTest.start(pixie, it) }
-    runApp(pixie)
+    runApp(pixie, hidden = Autostart.FLAG in args)
 }
 
 /** Zählt hoch, wenn das Fenster nach vorn kommen soll. */
-private val showRequests = MutableStateFlow(1)
+private val showRequests = MutableStateFlow(0)
 
-private fun runApp(pixie: PixieApp) = application {
+private fun runApp(pixie: PixieApp, hidden: Boolean) = application {
     val icon = remember { BitmapPainter(Image.makeFromEncoded(PcPaths::class.java.getResourceAsStream("/icon.png")!!.readBytes()).toComposeImageBitmap()) }
-    var visible by remember { mutableStateOf(true) }
+    // Beim Start mit Windows bleibt das Fenster zu, bis jemand das Symbol anklickt.
+    var visible by remember { mutableStateOf(!hidden || !isTraySupported) }
     val shows by showRequests.collectAsState()
     val name by pixie.prefs.agentName.collectAsState()
     val theme by pixie.prefs.themeMode.collectAsState()
-    val quit: () -> Unit = { pixie.localLlm.release(); exitApplication() }
+    val quit: () -> Unit = { pixie.speaker.stop(); pixie.browser.quit(); exitApplication() }
 
     LaunchedEffect(Unit) { while (true) { if (SingleInstance.wantsShow()) showRequests.value++; delay(700) } }
+
+    ReminderPopups(pixie, onOpen = { showRequests.value++ })
 
     if (isTraySupported) {
         val tray = rememberTrayState()
@@ -126,7 +129,7 @@ private fun runApp(pixie: PixieApp) = application {
     // Beides steht bewusst außerhalb des Fensters: Solange es zu ist, läuft darin nichts.
     var frame by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(visible) { pixie.windowOpen.value = visible }
-    LaunchedEffect(shows) { visible = true; state.isMinimized = false; delay(80); frame?.toFront(); frame?.requestFocus() }
+    LaunchedEffect(shows) { if (shows == 0) return@LaunchedEffect; visible = true; state.isMinimized = false; delay(80); frame?.toFront(); frame?.requestFocus() }
     Window(
         onCloseRequest = {
             if (!isTraySupported) quit()

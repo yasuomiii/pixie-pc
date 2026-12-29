@@ -114,7 +114,7 @@ class Prefs(context: Context) {
     private val _mode = MutableStateFlow(sp.getString("mode", "cloud") ?: "cloud")
     /** "cloud" oder "local" */
     val mode: StateFlow<String> = _mode
-    private val _localModel = MutableStateFlow(sp.getString("localModel", "gemma3-1b") ?: "gemma3-1b")
+    private val _localModel = MutableStateFlow(sp.getString("localModel", "qwen3.5-2b") ?: "qwen3.5-2b")
     val localModel: StateFlow<String> = _localModel
     private val _localBackend = MutableStateFlow(sp.getString("localBackend", "auto") ?: "auto")
     val localBackend: StateFlow<String> = _localBackend

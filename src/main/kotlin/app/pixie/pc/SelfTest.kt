@@ -8,6 +8,13 @@ import app.pixie.ai.PdfTools
 import app.pixie.data.Defaults
 import app.pixie.data.MessageEntity
 import app.pixie.data.ProviderIds
+import app.pixie.data.TaskEntity
+import app.pixie.files.FolderOps
+import app.pixie.files.Folders
+import app.pixie.local.LocalCatalog
+import app.pixie.notify.Reminders
+import app.pixie.voice.Speaker
+import app.pixie.voice.VoiceInput
 import app.pixie.notify.Notifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -31,7 +38,7 @@ object SelfTest {
         val lines = ArrayList<String>()
         var failed = false
         suspend fun step(name: String, block: suspend () -> String) {
-            val r = try { "OK      $name: ${block()}" } catch (e: Throwable) { failed = true; "FEHLER  $name: ${e.stackTraceToString().take(1500)}" }
+            val r = try { "OK      $name: ${block()}" } catch (e: Throwable) { failed = true; "FEHLER  $name: ${e.stackTraceToString().take(900)}" }
             lines += r; File(out, "ergebnis.txt").writeText(lines.joinToString("\n"))
         }
         app.appScope.launch {
@@ -83,13 +90,65 @@ object SelfTest {
                 File(PcPaths.cache, "zeigen").writeText("1"); delay(2500)
                 check(app.inForeground && w.isVisible) { "Fenster kam nicht zurück" }; "geht"
             }
+            step("Erinnerung mit Knöpfen") {
+                val now2 = System.currentTimeMillis()
+                app.repo.saveTask(TaskEntity(id = "t1", title = "Wasser trinken", dueAt = now2 + 3000, remind = true, createdAt = now2)); delay(11_000)
+                check(Notifier.reminders.value.any { it.id == "t1" }) { "keine Erinnerung" }; full(out, "17-erinnerung")
+                Reminders.handle(app, Reminders.SNOOZE, "t1"); Notifier.dismiss("t1"); Reminders.handle(app, Reminders.DONE, "t1")
+                check(app.repo.tasks.get("t1")!!.done); "kam pünktlich, verschoben, erledigt"
+            }
+            step("Start mit Windows") {
+                check(Autostart.possible) { "nicht möglich" }; Autostart.set(true); check(Autostart.isOn()); Autostart.set(false); check(!Autostart.isOn()); "ein und aus"
+            }
+            step("Ordner") {
+                val d = File(out.parentFile, "ordnertest").also { it.mkdirs() }; File(d, "a.txt").writeText("hallo"); File(d, "b.pdf").writeText("x")
+                Folders.choose(app, d)?.let { error(it) }; val f = Folders.current(app)!!
+                val r = FolderOps.execute(f, FolderOps.organize(f, "", "type")) { null }; check(r.second.isEmpty()) { r.second }
+                f.delete("Dokumente/a.txt"); check(!File(d, "Dokumente/a.txt").exists() && File(d, "PDF/b.pdf").exists()); "sortiert, gelöscht in den Papierkorb"
+            }
+            step("Browser öffnen und lesen") {
+                app.browser.begin(Defaults.MAIN_ID)
+                val p1 = app.browser.open("https://de.wikipedia.org/wiki/Wikipedia:Hauptseite"); check(p1.elements.isNotEmpty()) { p1.text.take(200) }
+                delay(2500); shot(out, "18-browser-karte"); app.browser.setVisible(true); delay(2000); shot(out, "19-browser-gross"); full(out, "20-taskleiste")
+                "${p1.title}, ${p1.elements.size} Elemente"
+            }
+            step("Browser: suchen, klicken, zurück") {
+                val e = app.browser.read().elements.first { it.tag == "input" && it.name.contains("search", true) }
+                val r = app.browser.type(e.i, "Düsseldorf", enter = true); val p2 = app.browser.read()
+                check(p2.title.contains("Düsseldorf")) { "$r / ${p2.title} / ${p2.url}" }
+                val link = p2.elements.first { it.tag == "a" && it.href.startsWith("/wiki/") && it.label.length > 3 }
+                app.browser.click(link.i); val p3 = app.browser.read(); check(p3.url != p2.url) { p3.url }
+                val p4 = app.browser.back(); check(p4 != null && p4.title.contains("Düsseldorf")) { "zurück: ${p4?.title}" }
+                shot(out, "21-browser-suche"); "${p2.title} -> ${p3.title} -> zurück"
+            }
+            step("Browser: lokale Adressen gesperrt") {
+                check(runCatching { app.browser.open("http://127.0.0.1:80/") }.isFailure); "ja"
+            }
+            step("Browser: übernehmen und zurückgeben") {
+                app.browser.takeOver(); delay(3000); full(out, "22-uebernommen"); app.browser.handBack(); delay(2500); full(out, "23-zurueckgegeben")
+                check(app.browser.read().title.contains("Düsseldorf")); app.browser.idle(Defaults.MAIN_ID); app.browser.close(); "Seite blieb erhalten"
+            }
+            step("Vorlesen") {
+                val de = Speaker.say("Hallo", "de", silent = true); val en = Speaker.say("Hello", "en", silent = true)
+                check(de in setOf(0, Speaker.NO_VOICE) && en == 0) { "de=$de en=$en" }; "deutsche Stimme: ${if (de == 0) "ja" else "auf diesem Rechner nicht installiert"}, englische geht"
+            }
+            step("Mikrofon") { val v = VoiceInput(app); "Meldung ohne Mikrofon: ${v.problem()?.let { VoiceInput.message(it) } ?: "Mikrofon da"}" }
+            step("KI ohne Internet") {
+                val m = LocalCatalog.qwen2b; app.openRequest.value = "local"; delay(1500); shot(out, "24-modelle")
+                app.localModels.download(m, "") { _, _ -> }.getOrThrow(); check(app.localModels.isReady(m)); app.prefs.setMode("local")
+                val t0 = System.currentTimeMillis(); val a = app.engine.test("local").getOrThrow(); val t1 = System.currentTimeMillis()
+                val b = app.headless.reply(Defaults.MAIN_ID, "Notier dir bitte: Milch und Eier kaufen") ?: error("keine Antwort"); val t2 = System.currentTimeMillis()
+                "„${a.take(60)}“ (${(t1 - t0) / 1000} s), dann „${b.take(100)}“ (${(t2 - t1) / 1000} s), Notizen: ${app.repo.notes.getAll().map { it.title }}"
+            }
             step("Absturzbericht") { check(!File(app.filesDir, "last_crash.txt").exists()) { File(app.filesDir, "last_crash.txt").readText() }; check(!File(app.filesDir, "last_error.txt").exists()) { File(app.filesDir, "last_error.txt").readText() }; "keiner" }
             step("Meldungen") { check(Notifier.canNotify(app)) { "Infobereich fehlt" }; "Infobereich vorhanden" }
-            exitProcess(if (failed) 1 else 0)
+            app.browser.quit(); exitProcess(if (failed) 1 else 0)
         }
     }
 
     private fun window(): Window = Window.getWindows().first { it.isVisible && it is androidx.compose.ui.awt.ComposeWindow }
+    /** Der ganze Bildschirm, für Fenster außerhalb von Pixie. */
+    private fun full(out: File, name: String) { ImageIO.write(Robot().createScreenCapture(java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize)), "png", File(out, "$name.png")) }
     private fun click(bot: Robot) { bot.mousePress(InputEvent.BUTTON1_DOWN_MASK); bot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
 
     private fun shot(out: File, name: String) {

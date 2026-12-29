@@ -41,21 +41,6 @@ class LocalModel(
 }
 
 object LocalCatalog {
-    val gemma1b = LocalModel(
-        "gemma3-1b", "Gemma 3 · 1B", "Der Standard: spürbar klüger, antwortet auf dem Pixel 10 flott.",
-        "litert-community/Gemma3-1B-IT", "gemma3-1b-it-int4.task", 554_661_243L,
-        "e3d981c01aeaaac69a84ffa0d4be13281b3176731063f1bea1c9fe6887bd9dee",
-    )
-    val gemma4E2b = LocalModel(
-        "gemma4-e2b", "Gemma 4 · E2B", "Neues, schnelles Modell, kein Konto und kein Schlüssel nötig.",
-        "litert-community/gemma-4-E2B-it-litert-lm", "gemma-4-E2B-it.litertlm", 2_481_831_936L,
-        "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", gated = false,
-    )
-    val gemma4E4b = LocalModel(
-        "gemma4-e4b", "Gemma 4 · E4B", "Größer und klüger, braucht mehr Platz und ist langsamer. Kein Konto nötig.",
-        "litert-community/gemma-4-E4B-it-litert-lm", "gemma-4-E4B-it.litertlm", 3_486_040_064L,
-        "5fe10535721076d52470ace26f54952b1648fbbaf5e56f707e5432a74dc5bd1d", gated = false,
-    )
     val qwen2b = LocalModel(
         "qwen3.5-2b", "Qwen 3.5 · 2B", "GGUF. Klein und flott, ruft Werkzeuge im festen Format auf. Kein Konto nötig.",
         "unsloth/Qwen3.5-2B-GGUF", "Qwen3.5-2B-Q4_K_M.gguf", 1_280_835_840L,
@@ -77,8 +62,8 @@ object LocalCatalog {
         "ggml-org/embeddinggemma-300M-GGUF", "embeddinggemma-300M-Q8_0.gguf", 333_590_944L,
         "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63", gated = false,
     )
-    val all = listOf(gemma1b, gemma4E2b, gemma4E4b, qwen2b, qwen4b, llama3b)
-    fun byId(id: String?) = (all + meaning).firstOrNull { it.id == id } ?: gemma1b
+    val all = listOf(qwen2b, qwen4b, llama3b)
+    fun byId(id: String?) = (all + meaning).firstOrNull { it.id == id } ?: qwen2b
 }
 
 enum class Phase { Idle, Waiting, Running, Verifying, Failed }
@@ -106,7 +91,7 @@ class LocalModels(private val app: PixieApp) {
     companion object {
         const val WORK_NAME = "pixie-model-download"
         const val SECRET = "huggingface"
-        val formats = listOf(".gguf", ".litertlm", ".task")
+        val formats = listOf(".gguf")
     }
 
     private val dir get() = File(app.filesDir, "models").also { it.mkdirs() }
@@ -249,12 +234,12 @@ class LocalModels(private val app: PixieApp) {
     /** Kopiert eine vom Nutzer gewählte .gguf-, .litertlm- oder .task-Datei in den App-Speicher. */
     suspend fun importModel(uri: android.net.Uri, onProgress: (Long, Long) -> Unit = { _, _ -> }): ImportResult = withContext(Dispatchers.IO) {
         val cr = app.contentResolver
-        var name = "modell.litertlm"; var size = -1L
+        var name = "modell.gguf"; var size = -1L
         runCatchingC {
             uri.toFile()?.let { name = it.name; size = it.length() }
         }
         name = name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
-        val ext = formats.firstOrNull { name.endsWith(it, true) } ?: return@withContext ImportResult.Failed("Das ist keine Modelldatei. Ich brauche eine Datei, die auf „.gguf“, „.litertlm“ oder „.task“ endet.")
+        val ext = formats.firstOrNull { name.endsWith(it, true) } ?: return@withContext ImportResult.Failed("Das ist keine Modelldatei. Ich brauche eine Datei, die auf „.gguf“ endet.")
         if (Regex("-0000[2-9]-of-|mmproj", RegexOption.IGNORE_CASE).containsMatchIn(name)) return@withContext ImportResult.Failed("Das ist nur ein Teil eines Modells. Ich brauche die Datei, in der das ganze Modell steckt.")
         name = name.dropLast(ext.length) + ext
         if (size in 0..50_000_000L) return@withContext ImportResult.Failed("Die Datei ist zu klein für ein Sprachmodell.")

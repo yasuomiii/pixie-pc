@@ -5,21 +5,21 @@ import app.pixie.ai.AppJson
 import app.pixie.ai.Web
 import app.pixie.util.runCatchingC
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.coroutines.resume
 
 /**
  * Der eingebaute Browser. Pixie kann damit Seiten öffnen, lesen, bedienen und Formulare ausfüllen.
@@ -31,7 +31,7 @@ class BrowserSession(private val app: PixieApp) {
     class Page(val title: String, val url: String, val text: String, val elements: List<Element>, val part: Int = 1, val parts: Int = 1, val handoff: String? = null)
 
     @Volatile private var loading = false
-    /** Adresse der Seite, die Android aus Speichermangel beendet hat. Sie wird beim nächsten Schritt neu geladen. */
+    /** Adresse der Seite, deren Fenster geschlossen wurde. Sie wird beim nächsten Schritt neu geladen. */
     private var lost: String? = null
 
     private val _active = MutableStateFlow(false)
@@ -57,8 +57,8 @@ class BrowserSession(private val app: PixieApp) {
     fun begin(conversationId: String?) { _owner.value = conversationId; _working.value = true }
     fun idle(conversationId: String) { if (_owner.value == conversationId) _working.value = false }
 
-    fun takeOver() { stale = true; _control.value = true }
-    fun handBack() { _control.value = false; answer?.complete(true) }
+    fun takeOver() { stale = true; _control.value = true; app.appScope.launch { runCatchingC { view?.show(true) } } }
+    fun handBack() { _control.value = false; answer?.complete(true); app.appScope.launch { runCatchingC { view?.show(false) } } }
     fun skipRequest() { answer?.complete(false) }
 
     /** Ansicht verkleinern. Wer gerade bediente, gibt damit auch zurück, sonst würde Pixie unbemerkt ewig warten. */
@@ -77,14 +77,46 @@ class BrowserSession(private val app: PixieApp) {
     fun setVisible(v: Boolean) { _visible.value = v }
     fun say(text: String) { _status.value = text }
 
-    /** Die Seite selbst. Am PC noch nicht eingebaut, deshalb wird der Browser nirgends angeboten. */
+    /** Die Seite selbst, siehe [EdgeView]. */
     interface PageView {
-        fun loadUrl(url: String)
-        fun evaluateJavascript(script: String, done: (String?) -> Unit)
-        fun canGoBack(): Boolean
-        fun goBack()
+        val alive: Boolean
+        suspend fun loadUrl(url: String)
+        suspend fun eval(script: String): String
+        suspend fun goBack(): Boolean
+        suspend fun capture(): ImageBitmap?
+        suspend fun show(on: Boolean)
+        fun quit()
     }
-    private fun ensure(): PageView = throw IllegalStateException("Der eingebaute Browser kommt am PC in einer späteren Version. Nutze read_page zum Lesen oder open_link zum Öffnen.")
+
+    private var view: PageView? = null
+    private val starting = Mutex()
+    private val _frame = MutableStateFlow<ImageBitmap?>(null)
+    /** Das neueste Bild der Seite zum Zusehen. */
+    val frame: StateFlow<ImageBitmap?> = _frame
+
+    private suspend fun ensure(): PageView = starting.withLock {
+        view?.let { if (it.alive) return@withLock it }
+        say("Startet den Browser")
+        val v = EdgeView(object : EdgeView.Events {
+            override fun started() { loading = true }
+            override fun stopped() { loading = false }
+            override fun moved(url: String) { if (url != "about:blank") _url.value = url }
+            /** Fenster geschlossen oder Edge beendet: Beim nächsten Schritt geht es auf derselben Seite weiter. */
+            override fun closed() { view = null; loading = false; _frame.value = null; lost = _url.value.ifBlank { null }; if (_control.value) handBack() }
+        })
+        v.start()
+        view = v
+        app.appScope.launch {
+            while (v.alive) {
+                if (app.inForeground && _active.value && !_control.value && (_visible.value || _working.value || _frame.value == null)) v.capture()?.let { _frame.value = it }
+                delay(if (_visible.value) 500 else 1200)
+            }
+        }
+        v
+    }
+
+    /** Beim Beenden von Pixie. */
+    fun quit() { view?.quit() }
 
     private suspend fun waitLoaded(timeoutMs: Long = 25_000) {
         delay(400)
@@ -94,9 +126,7 @@ class BrowserSession(private val app: PixieApp) {
 
     private suspend fun js(script: String): String {
         val w = ensure()
-        val raw = withContext(Dispatchers.Main) { withTimeoutOrNull(20_000) { suspendCancellableCoroutine<String> { c -> w.evaluateJavascript(script) { r -> if (c.isActive) c.resume(r ?: "null") } } } } ?: "null"
-        // evaluateJavascript liefert JSON; ein Text kommt in Anführungszeichen und mit Escapes.
-        return runCatchingC { (AppJson.parseToJsonElement(raw) as? JsonPrimitive)?.content ?: raw }.getOrDefault(raw)
+        return w.eval(script)
     }
 
     suspend fun open(url: String): Page {
@@ -106,14 +136,14 @@ class BrowserSession(private val app: PixieApp) {
         val w = ensure()
         _active.value = true
         lost = null
-        withContext(Dispatchers.Main) { loading = true; w.loadUrl(u) }
+        loading = true; w.loadUrl(u)
         waitLoaded()
         return read()
     }
 
     suspend fun read(part: Int = 1): Page {
         val nr = part.coerceIn(1, 20)
-        lost?.let { u -> lost = null; val w = ensure(); withContext(Dispatchers.Main) { loading = true; w.loadUrl(u) }; waitLoaded() }
+        lost?.let { u -> lost = null; val w = ensure(); loading = true; w.loadUrl(u); waitLoaded() }
         say("Liest die Seite")
         val raw = js(PageScripts.read(nr))
         if (!_control.value) stale = false
@@ -129,7 +159,7 @@ class BrowserSession(private val app: PixieApp) {
     /** Eine Seite zurück, null wenn es keine gibt. */
     suspend fun back(): Page? {
         val w = ensure()
-        if (!withContext(Dispatchers.Main) { w.canGoBack().also { if (it) { loading = true; w.goBack() } } }) return null
+        if (!w.goBack()) return null
         // Seiten aus dem Zwischenspeicher melden manchmal kein Ladeende, deshalb nur kurz warten.
         waitLoaded(8_000); loading = false
         return read()

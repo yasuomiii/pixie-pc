@@ -12,11 +12,11 @@ import java.nio.file.StandardCopyOption
 
 /** Was die PC-Version schon kann. Was hier auf false steht, wird weder angezeigt noch dem Modell angeboten. */
 object PcFeatures {
-    const val BROWSER = false
+    const val BROWSER = true
     const val CALENDAR = false
-    const val VOICE = false
-    const val LOCAL_MODELS = false
-    const val FOLDER = false
+    const val VOICE = true
+    const val LOCAL_MODELS = true
+    const val FOLDER = true
 
     /** Werkzeuge, die am PC (noch) nicht gehen. */
     private val off = buildSet {

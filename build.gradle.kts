@@ -60,6 +60,8 @@ compose.desktop {
             description = "Pixie, dein eigener KI-Agent"
             vendor = "Pixie"
             includeAllModules = true
+            // Der Rechenteil für KI-Modelle ohne Internet, siehe native/bauen-windows.ps1
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources-pc"))
             windows {
                 iconFile.set(project.file("src/main/icons/pixie.ico"))
                 perUserInstall = true
