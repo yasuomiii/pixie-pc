@@ -146,4 +146,3 @@ class PixieApp : Application() {
     }
 
 }
-}

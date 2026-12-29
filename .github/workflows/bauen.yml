@@ -1,8 +1,10 @@
 name: Bauen
+# [pruefen] in der Beschreibung einer Änderung: übersetzen und testen.
+# [windows]: zusätzlich das Installationsprogramm bauen, auf Windows prüfen und unter "Releases" ablegen.
+# Ohne diese Wörter läuft nichts, das spart das Gratis-Guthaben.
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: write
 concurrency:
@@ -10,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   pruefen:
-    if: ${{ !contains(github.event.head_commit.message, '[windows]') }}
+    if: ${{ contains(github.event.head_commit.message, '[pruefen]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -19,3 +21,34 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew && ./gradlew test --console=plain
+  windows:
+    if: ${{ contains(github.event.head_commit.message, '[windows]') }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Testen und bauen
+        run: .\gradlew.bat test packageExe --console=plain
+      - name: Installieren und das fertige Programm sich selbst prüfen lassen
+        shell: pwsh
+        env:
+          PIXIE_DATEN: ${{ github.workspace }}\pruefdaten
+        run: |
+          $setup = (Get-ChildItem build\compose\binaries\main\exe\*.exe)[0].FullName
+          $i = Start-Process $setup -ArgumentList '/quiet' -PassThru -Wait
+          if ($i.ExitCode -ne 0) { throw "Installation fehlgeschlagen: $($i.ExitCode)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Pixie\Pixie.exe'
+          $p = Start-Process $exe -ArgumentList "--selbsttest=$env:GITHUB_WORKSPACE\pruefung" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); $code = 99 } else { $code = $p.ExitCode }
+          Get-Content pruefung\*.txt -ErrorAction SilentlyContinue
+          if ($code -ne 0) { throw "Selbsttest fehlgeschlagen: $code" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pruefung, path: pruefung, retention-days: 5, if-no-files-found: ignore }
+      - name: Unter Releases ablegen
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "v1.0.$env:GITHUB_RUN_NUMBER" (Get-ChildItem build\compose\binaries\main\exe\*.exe)[0].FullName --title "Pixie 1.0.$env:GITHUB_RUN_NUMBER" --notes "Installationsprogramm für Windows"

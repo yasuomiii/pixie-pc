@@ -40,4 +40,3 @@ object ModelFit {
     class Memory(val totalMem: Long, val availMem: Long)
     fun memory(): Memory = (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).let { Memory(it.totalMemorySize, it.freeMemorySize) }
 }
-}
