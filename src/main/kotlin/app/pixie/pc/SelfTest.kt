@@ -113,7 +113,7 @@ object SelfTest {
                 "${p1.title}, ${p1.elements.size} Elemente"
             }
             step("Browser: suchen, klicken, zurück") {
-                val e = app.browser.read().elements.first { it.tag == "input" && it.name.contains("search", true) }
+                val els = app.browser.read().elements; val e = els.firstOrNull { it.tag == "input" && it.name.contains("search", true) } ?: error("kein Suchfeld: " + els.take(25).joinToString { "${it.tag}/${it.name}/${it.label}" })
                 val r = app.browser.type(e.i, "Düsseldorf", enter = true); val p2 = app.browser.read()
                 check(p2.title.contains("Düsseldorf")) { "$r / ${p2.title} / ${p2.url}" }
                 val link = p2.elements.first { it.tag == "a" && it.href.startsWith("/wiki/") && it.label.length > 3 }
@@ -126,7 +126,7 @@ object SelfTest {
             }
             step("Browser: übernehmen und zurückgeben") {
                 app.browser.takeOver(); delay(3000); full(out, "22-uebernommen"); app.browser.handBack(); delay(2500); full(out, "23-zurueckgegeben")
-                check(app.browser.read().title.contains("Düsseldorf")); app.browser.idle(Defaults.MAIN_ID); app.browser.close(); "Seite blieb erhalten"
+                val back = app.browser.read(); check(back.title.contains("Düsseldorf")) { back.title }; app.browser.idle(Defaults.MAIN_ID); app.browser.close(); "Seite blieb erhalten"
             }
             step("Vorlesen") {
                 val de = Speaker.say("Hallo", "de", silent = true); val en = Speaker.say("Hello", "en", silent = true)

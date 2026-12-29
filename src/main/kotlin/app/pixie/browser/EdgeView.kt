@@ -170,8 +170,12 @@ class EdgeView(private val events: Events) : BrowserSession.PageView {
         // Dateien laden darf nur die Person selbst.
         runCatching { page.call("Page.setDownloadBehavior") { put("behavior", if (on) "default" else "deny") } }
         val free = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-        // Im Hintergrund immer volle Breite, sonst verstecken viele Seiten Suchfeld und Menü.
-        val w = if (on) minOf(WIDTH, free.width - 40) else WIDTH; val h = if (on) minOf(HEIGHT, free.height - 40) else HEIGHT
+        val w = minOf(WIDTH, free.width - 40); val h = minOf(HEIGHT, free.height - 40)
+        // Im Hintergrund immer volle Breite, auch auf kleinen Bildschirmen. Sonst verstecken viele Seiten Suchfeld und Menü.
+        runCatching {
+            if (on) page.call("Emulation.clearDeviceMetricsOverride")
+            else page.call("Emulation.setDeviceMetricsOverride") { put("width", WIDTH); put("height", 860); put("deviceScaleFactor", 1); put("mobile", false) }
+        }
         try {
             page.call("Browser.setWindowBounds") { put("windowId", windowId); putJsonObject("bounds") { put("windowState", "normal") } }
             page.call("Browser.setWindowBounds") { put("windowId", windowId); putJsonObject("bounds") { put("left", if (on) free.x + (free.width - w) / 2 else AWAY); put("top", if (on) free.y + 20 else AWAY); put("width", w); put("height", h) } }

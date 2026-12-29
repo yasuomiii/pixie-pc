@@ -32,11 +32,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Rechenteil für lokale Modelle (nur neu, wenn sich etwas geändert hat)
         id: dll
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with: { path: resources-pc, key: "dll-${{ hashFiles('native/**') }}" }
       - if: steps.dll.outputs.cache-hit != 'true'
         shell: pwsh
         run: native\bauen-windows.ps1
+      - if: steps.dll.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: resources-pc, key: "${{ steps.dll.outputs.cache-primary-key }}" }
       - name: Testen und bauen
         run: .\gradlew.bat test packageExe --console=plain
       - name: Installieren und das fertige Programm sich selbst prüfen lassen
