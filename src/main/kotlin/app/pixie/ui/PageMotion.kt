@@ -26,7 +26,6 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
-import androidx.navigationevent.NavigationEvent
 import app.pixie.ui.theme.Pixie
 import app.pixie.ui.theme.PixieMotion
 
@@ -56,7 +55,7 @@ object PageMotion {
         else -> fadeIn(tween(MS, easing = ease), initialAlpha = 0.35f) + scaleIn(tween(MS, easing = ease), initialScale = 0.95f)
     }
 
-    fun isRightEdge(edge: Int) = edge == NavigationEvent.EDGE_RIGHT
+    fun isRightEdge(edge: Int) = edge == 1
 }
 
 /** Eine Seite der App. Solange sie sich bewegt, hat sie runde Ecken wie der Bildschirm und eine feine Kante. */

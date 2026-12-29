@@ -108,6 +108,7 @@ object ManageFile : AgentTool {
 object Folders {
     /** Am PC noch nicht eingebaut, die Werkzeuge dafür werden nicht angeboten. */
     fun current(@Suppress("UNUSED_PARAMETER") app: PixieApp): Folder? = null
+    fun label(@Suppress("UNUSED_PARAMETER") ctx: Context, path: String): String = path.substringAfterLast(java.io.File.separatorChar).ifEmpty { "Ordner" }
 
     internal fun missing(app: PixieApp): ToolOutcome {
         if (!app.inForeground) return ToolOutcome("Es ist noch kein Ordner freigegeben. Die Person muss Pixie öffnen, dann kann sie einen auswählen.", null)

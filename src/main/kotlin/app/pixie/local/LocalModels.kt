@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import app.pixie.PixieApp
 import app.pixie.ai.Http
+import app.pixie.pc.Net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,7 +139,7 @@ class LocalModels(private val app: PixieApp) {
     fun setState(m: LocalModel, s: DownloadState) { flow(m).value = s }
 
     fun isUnmetered(): Boolean {
-        return app.pixie.pc.Net.online()
+        return Net.online()
     }
 
     /** Prüft den Zugangsschlüssel und ob die Gemma-Lizenz auf Hugging Face angenommen wurde. */

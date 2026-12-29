@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.pixie.PixieApp
+import app.pixie.pc.PcFeatures
 import app.pixie.ui.components.ButtonKind
 import app.pixie.ui.components.PIcon
 import app.pixie.ui.components.PText
@@ -47,7 +48,7 @@ fun WelcomeSheet(app: PixieApp, onSettings: () -> Unit, onLocal: () -> Unit) {
             PixieTextField(name, { name = it.take(24) }, placeholder = "Pixie")
             PText("Zum Loslegen brauche ich einen kostenlosen Gemini-Schlüssel von Google AI Studio. Deine Daten vom Handy holst du später in den Einstellungen unter „Sicherung“ herüber.", Pixie.type.footnote, color = c.textSecondary, maxLines = 5)
             PixieButton("Gemini-Schlüssel eintragen", { finish(); dismiss(); onSettings() }, Modifier.fillMaxWidth(), icon = PIcon.Lock)
-            if (app.pixie.pc.PcFeatures.LOCAL_MODELS) PixieButton("Auch ohne Internet: lokal einrichten", { finish(); dismiss(); onLocal() }, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, icon = PIcon.Phone)
+            if (PcFeatures.LOCAL_MODELS) PixieButton("Auch ohne Internet: lokal einrichten", { finish(); dismiss(); onLocal() }, Modifier.fillMaxWidth(), kind = ButtonKind.Secondary, icon = PIcon.Phone)
             PixieButton("Erstmal umsehen", { finish(); dismiss() }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost)
             Spacer(Modifier.height(4.dp))
         }

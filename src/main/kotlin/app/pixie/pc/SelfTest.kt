@@ -3,10 +3,12 @@ package app.pixie.pc
 import app.pixie.PixieApp
 import app.pixie.ai.Charts
 import app.pixie.ai.DocTools
+import app.pixie.ai.Http
 import app.pixie.ai.PdfTools
 import app.pixie.data.Defaults
 import app.pixie.data.MessageEntity
 import app.pixie.data.ProviderIds
+import app.pixie.notify.Notifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.Robot
@@ -43,7 +45,7 @@ object SelfTest {
                 check("Prüfung äöüß €" in t) { t }; "erstellt und gelesen"
             }
             step("Diagramm") { "${Charts.png(Charts.Series("Test", listOf("a", "b"), listOf(1.0, 2.0)), "bar").size} Bytes" }
-            step("Verschlüsselte Verbindung") { "Antwort ${app.pixie.ai.Http.client.newCall(okhttp3.Request.Builder().url("https://generativelanguage.googleapis.com/").build()).execute().use { it.code }}" }
+            step("Verschlüsselte Verbindung") { "Antwort ${Http.client.newCall(okhttp3.Request.Builder().url("https://generativelanguage.googleapis.com/").build()).execute().use { it.code }}" }
             app.prefs.setWelcomed()
             delay(3500)
             shot(out, "1-leer")
@@ -55,7 +57,7 @@ object SelfTest {
                 app.openRequest.value = r; delay(1500); step("Seite $r") { shot(out, "${i + 3}-$r"); "gezeigt" }
             }
             step("Absturzbericht") { check(!File(app.filesDir, "last_crash.txt").exists()) { File(app.filesDir, "last_crash.txt").readText() }; check(!File(app.filesDir, "last_error.txt").exists()) { File(app.filesDir, "last_error.txt").readText() }; "keiner" }
-            step("Meldungen") { check(app.pixie.notify.Notifier.canNotify(app)) { "Infobereich fehlt" }; "Infobereich vorhanden" }
+            step("Meldungen") { check(Notifier.canNotify(app)) { "Infobereich fehlt" }; "Infobereich vorhanden" }
             exitProcess(if (failed) 1 else 0)
         }
     }
