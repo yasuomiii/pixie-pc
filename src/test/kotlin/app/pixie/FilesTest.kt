@@ -43,7 +43,7 @@ class FolderOpsTest {
         assertNull(FolderOps.problem(folder, ops) { false })
         assertEquals(3, ops.count { it.op == "mkdir" }) // Bilder gibt es schon
         assertEquals(ops.size to emptyList<String>(), FolderOps.execute(folder, ops) { null })
-        assertEquals(setOf("PDF/a.pdf", "Bilder/b.JPG", "Bilder/alt.png", "Tabellen/c.xlsx", "Sonstiges/ohne"), folder.walk("").filter { !it.isDir }.map { it.path }.toSet())
+        assertEquals(setOf("PDF/a.pdf", "Bilder/b.JPG", "Bilder/alt.png", "Tabellen/c.xlsx", "Sonstiges/ohne"), folder.walk("").filter { !it.isDir }.map { it.path.replace(File.separatorChar, '/') }.toSet())
     }
 
     @Test fun neverOverwritesAndNeverLeavesTheFolder() {
