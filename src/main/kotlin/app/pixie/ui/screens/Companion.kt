@@ -106,7 +106,7 @@ class CompanionViewModel(app: Application) : AndroidViewModel(app) {
             onEnd = { err ->
                 val t = _transcript.value.trim()
                 if (err == null && t.isNotEmpty()) send(t)
-                else { _state.value = CompanionState.Idle; if (err != null) _error.value = app.pixie.voice.VoiceInput.message(err) }
+                else { _state.value = CompanionState.Idle; if (err != null) _error.value = VoiceInput.message(err) }
             },
         )
     }
@@ -156,7 +156,7 @@ fun CompanionScreen(vm: CompanionViewModel, onBack: () -> Unit) {
         when {
             state == CompanionState.Listening -> vm.stopListening()
             state == CompanionState.Speaking -> vm.stopAll()
-            vm.voice.problem() != null -> android.widget.Toast.makeText(ctx, app.pixie.voice.VoiceInput.message(vm.voice.problem()!!), android.widget.Toast.LENGTH_LONG).show()
+            vm.voice.problem() != null -> android.widget.Toast.makeText(ctx, VoiceInput.message(vm.voice.problem()!!), android.widget.Toast.LENGTH_LONG).show()
             app.prefs.autopilotState("mic_ok").isEmpty() -> explain = true
             else -> vm.startListening()
         }
