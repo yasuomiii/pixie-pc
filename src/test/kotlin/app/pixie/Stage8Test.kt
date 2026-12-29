@@ -249,7 +249,7 @@ class Stage11Test {
 
     @Test fun hubSourceActuallyBuildsEveryMenuEntry() {
         // Schützt davor, dass Zeilen im Menü still verschwinden: jeder Titel muss im Quelltext als Eintrag vorkommen.
-        val src = java.io.File("src/main/java/app/pixie/ui/screens/Hub.kt").readText()
+        val src = java.io.File("src/main/kotlin/app/pixie/ui/screens/Hub.kt").readText()
         (app.pixie.ui.screens.MenuEntries.settingsGroup + app.pixie.ui.screens.MenuEntries.libraryGroup).forEach { t -> assertTrue("Eintrag fehlt: $t", src.contains("Row2(PIcon") && src.contains("\"$t\", ")) }
     }
 
@@ -513,7 +513,8 @@ class Stage19Test {
         val s = app.pixie.ai.Capabilities.State(true, false, false, false, false, false, false, false)
         val r = app.pixie.ai.Capabilities.report(s)
         assertTrue(r.contains("KANN ICH JETZT") && r.contains("BRAUCHT EINE ERWEITERUNG") && r.contains("GEHT TECHNISCH AKTUELL NICHT"))
-        assertTrue(r.contains("Kalender: Zugriff") && r.contains("Vorlage-PDF") && r.contains("Gesundheitsdaten"))
+        // Am PC gibt es noch keinen Kalender, also darf Pixie auch keinen anbieten.
+        assertFalse(r.contains("Kalender: Zugriff")); assertTrue(r.contains("In der PC-Version noch nicht da")); assertTrue(r.contains("Vorlage-PDF") && r.contains("Gesundheitsdaten"))
         val all = app.pixie.ai.Capabilities.report(app.pixie.ai.Capabilities.State(true, true, true, true, true, true, true, true))
         assertFalse(all.contains("Kalender: Zugriff")); assertTrue(all.contains("Vorlage ist gespeichert"))
         assertTrue(app.pixie.ai.ToolGroups.select(app.pixie.ai.Tools.chat, listOf(app.pixie.ai.Msg.User("Zeig mir Fotos vom Urlaub"))).any { it.name == "find_photos" })
@@ -584,6 +585,7 @@ class Stage22Test {
         assertTrue(all.first { it.name == "browser_open" }.description.contains("EIGENEN Browser"))
         val sel = app.pixie.local.LocalTools.select("Öffne youtube.com und such KuchenTV", all).map { it.name }
         assertTrue(sel.toString(), sel.indexOf("browser_open") in 0..2 && sel.contains("browser_click"))
-        assertTrue(app.pixie.ai.Prompt.system("Pixie", null, false, false).contains("EIGENEN Browser"))
+        // Solange der eigene Browser am PC fehlt, darf die Anweisung ihn nicht versprechen.
+        assertFalse(app.pixie.ai.Prompt.system("Pixie", null, false, false).contains("EIGENEN Browser"))
     }
 }
