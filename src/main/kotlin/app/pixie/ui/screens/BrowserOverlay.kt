@@ -68,7 +68,7 @@ fun BrowserCard(app: PixieApp) {
         ) {
             Box(Modifier.size(128.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2), contentAlignment = Alignment.Center) {
                 val src = live; val img = frame
-                if (!failed && src != null) LiveView(src, enabled = !open, crop = true, corner = 10.dp, Modifier.fillMaxSize(), onFailed = b::liveBroken)
+                if (!failed && src != null) LiveView(src, enabled = !open, crop = true, corner = 8.dp, Modifier.fillMaxSize(), onFailed = b::liveBroken)
                 else if (failed && img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                 else PixieProgressRing(null, 22.dp, 2.dp, Blue)
             }

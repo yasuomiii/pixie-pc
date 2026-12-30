@@ -22,7 +22,9 @@ import com.sun.jna.Memory
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Das Pixie-Fenster selbst, als Windows-Fensternummer. */
 val LocalWindowPointer = staticCompositionLocalOf<Pointer?> { null }
@@ -42,44 +44,61 @@ fun LiveView(source: LiveSource, enabled: Boolean, crop: Boolean, corner: Dp, mo
     val target = LocalWindowPointer.current
     val radius = with(LocalDensity.current) { corner.toPx() }
     var area by remember { mutableStateOf(Rect.Zero) }
-    val mirror = remember(source, target) { target?.let { Dwm.open(it, source.window) } }
-    DisposableEffect(mirror) { if (mirror == null) onFailed(); onDispose { mirror?.let { Dwm.close(it); Corners.clear(it) } } }
+    val mirror = remember(source, target) { target?.let { w -> Mirror(w, source).takeIf { it.works } } }
+    DisposableEffect(mirror) { if (mirror == null) onFailed(); onDispose { mirror?.close() } }
     val show = enabled && Covers.count == 0 && area.width >= 1f && area.height >= 1f
     val now = area
-    SideEffect {
-        if (mirror == null) return@SideEffect
-        val h = if (crop && now.width > 0f) minOf(source.height, (source.width * now.height / now.width).roundToInt()) else source.height
-        if (show) Corners.round(mirror, source, h, radius * source.width / now.width)
-        if (!Dwm.place(mirror, now, source, h, show)) onFailed()
-    }
+    SideEffect { if (mirror != null && !mirror.place(now, radius, crop, show)) onFailed() }
     Box(modifier.onGloballyPositioned { area = Rect(it.positionInWindow(), it.size.toSize()) })
 }
 
 /**
- * Runde Ecken. Pixie kann nicht über das Live-Bild malen, deshalb bekommt das versteckte Browserfenster selbst eine runde Form.
- * Beim Übernehmen verschwindet die Form wieder.
+ * Ein Live-Bild mit runden Ecken. Windows kann nur Rechtecke spiegeln und Pixie kann nicht darüber malen. Deshalb liegen mehrere
+ * Ausschnitte desselben Fensters passgenau übereinander: oben und unten schmal, zur Mitte hin breiter. Halb durchsichtige glätten die Kante.
  */
-internal object Corners {
-    private var owner: Pointer? = null
+private class Mirror(private val target: Pointer, private val source: LiveSource) {
+    private val parts = ArrayList<Pointer>()
     private var last: List<Any>? = null
+    val works: Boolean = part(0) != null
 
-    fun round(mirror: Pointer, s: LiveSource, height: Int, radius: Float) {
-        val d = (radius * 2).roundToInt(); val key = listOf<Any>(s, height, d)
-        owner = mirror
-        if (key == last) return
+    private fun part(i: Int): Pointer? = parts.getOrNull(i) ?: Dwm.open(target, source.window)?.also { parts += it }
+
+    fun place(area: Rect, radius: Float, crop: Boolean, visible: Boolean): Boolean {
+        val key = listOf<Any>(area, radius, crop, visible)
+        if (key == last) return true
         last = key
-        try {
-            val shape = NativeLibrary.getInstance("gdi32").getFunction("CreateRoundRectRgn").invokePointer(arrayOf<Any>(s.left, s.top, s.left + s.width + 1, s.top + height + 1, d, d)) ?: return
-            set(s.window, shape)
-        } catch (e: Throwable) { AppLog.e("Runde Ecken", e) }
+        if (!visible) { parts.forEach { Dwm.place(it, IntArray(4), IntArray(4), 0, false) }; return true }
+        val x = area.left.roundToInt(); val y = area.top.roundToInt(); val w = area.right.roundToInt() - x; val h = area.bottom.roundToInt() - y
+        val sx = source.width.toFloat() / w
+        val sourceHeight = if (crop) minOf(source.height.toFloat(), sx * h) else source.height.toFloat()
+        val sy = sourceHeight / h
+        var used = 0; var ok = true
+        for ((inX, inY, opacity) in layers(minOf(radius, w / 2f, h / 2f))) {
+            val m = part(used++) ?: return used > 1
+            fun s(v: Int, scale: Float, max: Float, from: Int) = from + (v * scale).coerceIn(0f, max).roundToInt()
+            ok = Dwm.place(m, intArrayOf(x + inX, y + inY, x + w - inX, y + h - inY), intArrayOf(s(inX, sx, source.width.toFloat(), source.left), s(inY, sy, sourceHeight, source.top),
+                s(w - inX, sx, source.width.toFloat(), source.left), s(h - inY, sy, sourceHeight, source.top)), opacity, true) && ok
+        }
+        for (i in used until parts.size) Dwm.place(parts[i], IntArray(4), IntArray(4), 0, false)
+        return ok
     }
 
-    fun clear(mirror: Pointer) { if (owner == mirror) { val s = last?.first() as? LiveSource; owner = null; last = null; s?.let { reset(it.window) } } }
+    fun close() { parts.forEach(Dwm::close); parts.clear() }
+}
 
-    fun reset(window: Pointer) { try { set(window, null) } catch (e: Throwable) { AppLog.e("Runde Ecken", e) } }
-
-    // Die Form gehört danach Windows und wird dort freigegeben
-    private fun set(window: Pointer, shape: Pointer?) { NativeLibrary.getInstance("user32").getFunction("SetWindowRgn").invokeInt(arrayOf<Any?>(window, shape, 1)) }
+/** Abstand von links und rechts, Abstand von oben und unten, Deckkraft. */
+internal fun layers(radius: Float): List<Triple<Int, Int, Int>> {
+    val out = ArrayList<Triple<Int, Int, Int>>(); val rows = ceil(radius).toInt(); val step = maxOf(1, rows / 12)
+    var full = Int.MAX_VALUE; var half = Int.MAX_VALUE
+    for (row in 0 until rows step step) {
+        val up = radius - row - 0.5f
+        val edge = if (up <= 0f) 0f else radius - sqrt(radius * radius - up * up)
+        val f = ceil(edge - 0.25f).toInt().coerceAtLeast(0); val s = ceil(edge - 0.75f).toInt().coerceAtLeast(0)
+        if (s < f && s < half) { out += Triple(s, row, 128); half = s }
+        if (f < full) { out += Triple(f, row, 255); full = f }
+    }
+    if (full != 0) out += Triple(0, rows, 255)
+    return out
 }
 
 /** Der Teil von Windows, der Fenster live spiegelt. */
@@ -92,13 +111,12 @@ private object Dwm {
         if (r == 0) out.value else { AppLog.e("Live-Ansicht", IllegalStateException("Code $r")); null }
     } catch (e: Throwable) { AppLog.e("Live-Ansicht", e); null }
 
-    fun place(mirror: Pointer, to: Rect, s: LiveSource, sourceHeight: Int, visible: Boolean): Boolean = try {
+    fun place(mirror: Pointer, to: IntArray, from: IntArray, opacity: Int, visible: Boolean): Boolean = try {
         // DWM_THUMBNAIL_PROPERTIES, ohne Lücken gepackt: Schalter, Ziel, Ausschnitt, Deckkraft, sichtbar, nur Innenbereich
         val m = Memory(45); m.clear()
-        m.setInt(0, 0x1 or 0x2 or 0x4 or 0x8)
-        intArrayOf(to.left.roundToInt(), to.top.roundToInt(), to.right.roundToInt(), to.bottom.roundToInt(), s.left, s.top, s.left + s.width, s.top + sourceHeight)
-            .forEachIndexed { i, v -> m.setInt(4L + i * 4, v) }
-        m.setByte(36, 255.toByte())
+        m.setInt(0, if (visible) 0x1 or 0x2 or 0x4 or 0x8 else 0x8)
+        (to + from).forEachIndexed { i, v -> m.setInt(4L + i * 4, v) }
+        m.setByte(36, opacity.toByte())
         m.setInt(37, if (visible) 1 else 0)
         f("DwmUpdateThumbnailProperties").invokeInt(arrayOf<Any>(mirror, m)) == 0
     } catch (e: Throwable) { AppLog.e("Live-Ansicht", e); false }
