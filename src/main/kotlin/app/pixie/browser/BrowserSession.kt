@@ -3,6 +3,8 @@ package app.pixie.browser
 import app.pixie.PixieApp
 import app.pixie.ai.AppJson
 import app.pixie.ai.Web
+import app.pixie.pc.LiveSource
+import app.pixie.pc.PcPaths
 import app.pixie.util.runCatchingC
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.filter
@@ -83,6 +85,9 @@ class BrowserSession(private val app: PixieApp) {
         suspend fun loadUrl(url: String)
         suspend fun eval(script: String): String
         suspend fun goBack(): Boolean
+        /** Das echte Fenster zum Zusehen, null solange es noch nicht so weit ist. */
+        val live: StateFlow<LiveSource?>
+        /** Einzelbild, nur als Notlösung. */
         suspend fun capture(): ImageBitmap?
         suspend fun show(on: Boolean)
         fun quit()
@@ -91,7 +96,14 @@ class BrowserSession(private val app: PixieApp) {
     private var view: PageView? = null
     private val starting = Mutex()
     private val _frame = MutableStateFlow<ImageBitmap?>(null)
-    /** Das neueste Bild der Seite zum Zusehen. */
+    private val _live = MutableStateFlow<LiveSource?>(null)
+    /** Das echte Browserfenster, das Windows live in Pixie spiegelt. */
+    val live: StateFlow<LiveSource?> = _live
+    private val _liveFailed = MutableStateFlow(!PcPaths.isWindows)
+    /** Windows kann nicht spiegeln: Nur dann gibt es Einzelbilder. */
+    val liveFailed: StateFlow<Boolean> = _liveFailed
+    fun liveBroken() { _liveFailed.value = true }
+    /** Einzelbild der Seite, nur wenn die Live-Ansicht nicht geht. */
     val frame: StateFlow<ImageBitmap?> = _frame
 
     private suspend fun ensure(): PageView = starting.withLock {
@@ -102,13 +114,14 @@ class BrowserSession(private val app: PixieApp) {
             override fun stopped() { loading = false }
             override fun moved(url: String) { if (url != "about:blank") _url.value = url }
             /** Fenster geschlossen oder Edge beendet: Beim nächsten Schritt geht es auf derselben Seite weiter. */
-            override fun closed() { view = null; loading = false; _frame.value = null; lost = _url.value.ifBlank { null }; if (_control.value) handBack() }
+            override fun closed() { view = null; loading = false; _frame.value = null; _live.value = null; lost = _url.value.ifBlank { null }; if (_control.value) handBack() }
         })
         v.start()
         view = v
+        app.appScope.launch { v.live.collect { if (view === v) _live.value = it } }
         app.appScope.launch {
             while (v.alive) {
-                if (app.inForeground && _active.value && !_control.value && (_visible.value || _working.value || _frame.value == null)) v.capture()?.let { _frame.value = it }
+                if (_liveFailed.value && app.inForeground && _active.value && !_control.value && (_visible.value || _working.value || _frame.value == null)) v.capture()?.let { _frame.value = it }
                 delay(if (_visible.value) 500 else 1200)
             }
         }
@@ -124,7 +137,7 @@ class BrowserSession(private val app: PixieApp) {
         delay(500)
     }
 
-    private suspend fun js(script: String): String {
+    internal suspend fun js(script: String): String {
         val w = ensure()
         return w.eval(script)
     }
@@ -181,21 +194,19 @@ var inForm=!!e.closest('form');return JSON.stringify({t:tag,ty:type,l:label,n:(e
         return doClick(index, d.label)
     }
 
-    /** Wohin Pixies Mauszeiger zeigt, als Anteil der sichtbaren Seite. [clicks] zählt hoch, sobald er drückt. */
-    data class Pointer(val x: Float, val y: Float, val clicks: Int)
-    private val _pointer = MutableStateFlow<Pointer?>(null)
-    val pointer: StateFlow<Pointer?> = _pointer
+    /** Wohin Pixies Mauszeiger zeigt, als Anteil der sichtbaren Seite. */
+    private data class Pointer(val x: Float, val y: Float)
+    private var pointer: Pointer? = null
 
     /** Zeigt mit dem Mauszeiger, was Pixie gleich anfasst. Reine Anzeige: Klappt sie nicht, geht der Schritt trotzdem weiter. */
     private suspend fun mark(index: Int) {
         if (!app.inForeground) return
         val at = js(PageScripts.point(index)).split(' ').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 && it.all { v -> v.isFinite() } } ?: return
-        val clicks = _pointer.value?.clicks ?: 0
-        val next = Pointer(at[0].coerceIn(0f, 1f), at[1].coerceIn(0f, 1f), clicks)
-        _pointer.value = next
-        delay(550)
-        _pointer.value = next.copy(clicks = clicks + 1)
-        delay(180)
+        val from = pointer ?: Pointer(0.8f, 0.9f)
+        val next = Pointer(at[0].coerceIn(0f, 1f), at[1].coerceIn(0f, 1f))
+        pointer = next
+        js(PageScripts.cursor(from.x, from.y, next.x, next.y))
+        delay(730)
     }
 
     private suspend fun doClick(index: Int, label: String): String {
@@ -256,5 +267,5 @@ var inForm=!!e.closest('form');return JSON.stringify({t:tag,ty:type,l:label,n:(e
         }
     }
 
-    fun close() { _visible.value = false; _pointer.value = null; _active.value = false; _status.value = ""; if (_control.value) handBack() }
+    fun close() { _visible.value = false; pointer = null; _active.value = false; _status.value = ""; if (_control.value) handBack() }
 }

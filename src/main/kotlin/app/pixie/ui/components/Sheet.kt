@@ -32,6 +32,7 @@ fun PixieSheet(onDismiss: () -> Unit, content: @Composable (dismiss: () -> Unit)
     val c = Pixie.colors
     val dismiss: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
     androidx.activity.compose.BackHandler { dismiss() }
+    androidx.compose.runtime.DisposableEffect(Unit) { app.pixie.pc.Covers.count++; onDispose { app.pixie.pc.Covers.count-- } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,

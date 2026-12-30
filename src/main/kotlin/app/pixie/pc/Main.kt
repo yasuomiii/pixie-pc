@@ -149,7 +149,7 @@ private fun runApp(pixie: PixieApp, hidden: Boolean) = application {
         val dark = when (theme) { ThemeMode.Dark -> true; ThemeMode.Light -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
         LaunchedEffect(dark, visible) { TitleBar.dark(window, dark) }
 
-        CompositionLocalProvider(LocalContext provides pixie) {
+        CompositionLocalProvider(LocalContext provides pixie, LocalWindowPointer provides (if (PcPaths.isWindows) Native.getWindowPointer(window) else null)) {
             PixieTheme(theme) {
                 val ready by produceState(false) { pixie.ready.await(); value = true }
                 Box(Modifier.fillMaxSize().background(Pixie.colors.bg)) {

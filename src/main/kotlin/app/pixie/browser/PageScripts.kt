@@ -36,4 +36,21 @@ return ((r.left+r.width/2-v.offsetLeft)/v.width).toFixed(4)+' '+((r.top+r.height
     /** Enter in einem Suchfeld. Reagiert die Seite nicht selbst, wird ihr Suchformular abgeschickt. */
     fun enter(index: Int) = """(function(){var e=document.querySelector('[data-pixie-id="$index"]');if(!e)return '';var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true};
 var go=e.dispatchEvent(new KeyboardEvent('keydown',o));e.dispatchEvent(new KeyboardEvent('keyup',o));if(go&&e.form){if(e.form.requestSubmit)e.form.requestSubmit();else e.form.submit();}return 'ok';})()"""
+
+    /** Pixies Mauszeiger in der Seite: gleitet zur Stelle, zeigt beim Klick einen Ring und verschwindet wieder. Reine Anzeige, nichts reagiert darauf. */
+    fun cursor(fromX: Float, fromY: Float, x: Float, y: Float) = """(function(ax,ay,bx,by){
+var W=innerWidth,H=innerHeight,N='http://www.w3.org/2000/svg',old=document.querySelector('pixie-zeiger');if(old)old.remove();
+var h=document.createElement('pixie-zeiger');h.setAttribute('aria-hidden','true');var s=h.style;s.position='fixed';s.left='0';s.top='0';s.width='0';s.height='0';s.zIndex='2147483647';s.pointerEvents='none';
+var r=h.attachShadow({mode:'closed'});
+function el(n,a){var e=document.createElementNS(N,n);for(var k in a)e.setAttribute(k,a[k]);return e}
+var v=el('svg',{width:80,height:80,viewBox:'-40 -40 80 80'});v.style.position='absolute';v.style.left='-40px';v.style.top='-40px';v.style.overflow='visible';
+var c=el('circle',{r:26,fill:'none',stroke:'#3B9BEA','stroke-width':3,opacity:0});
+var p=el('path',{d:'M0 0V21.5L5.5 16.6L9.1 24.7L12.7 23.1L9.2 15.2L16.1 14.8Z',fill:'#fff',stroke:'#16161C','stroke-width':1.8,'stroke-linejoin':'round'});
+v.appendChild(c);v.appendChild(p);r.appendChild(v);document.documentElement.appendChild(h);
+function t(x,y){return 'translate('+x*W+'px,'+y*H+'px)'}
+v.animate([{transform:t(ax,ay)},{transform:t(bx,by)}],{duration:480,easing:'cubic-bezier(.2,.8,.2,1)',fill:'forwards'});
+c.animate([{transform:'scale(.2)',opacity:1},{transform:'scale(1)',opacity:0}],{delay:540,duration:520,easing:'ease-out'});
+setTimeout(function(){h.remove()},4000);return 'ok'})($fromX,$fromY,$x,$y)"""
+
+    const val HIDE_CURSOR = "(function(){var h=document.querySelector('pixie-zeiger');if(h)h.remove();return 'ok'})()"
 }

@@ -121,6 +121,17 @@ object SelfTest {
                 check(p2.title.contains("Düsseldorf")) { "$r / ${p2.title} / ${p2.url}" }
                 shot(out, "21-browser-suche"); "Geographie -> ${p3.title} -> zurück -> gesucht: ${p2.title}"
             }
+            step("Browser: wirklich live") {
+                // Ein Balken ändert in der Seite bei jedem Bild seine Farbe. Sieht man das in Pixies Fenster?
+                app.browser.js("(function(){var d=document.createElement('div');d.id='pixietest';d.style.cssText='position:fixed;inset:0;z-index:2147483646';document.body.appendChild(d);var n=0;(function f(){n++;d.style.background='rgb('+(n*7%256)+','+(n*13%256)+',90)';if(d.isConnected)requestAnimationFrame(f)})();return 'ok'})()")
+                delay(600)
+                val w = window(); val bot = Robot(); val at = java.awt.Rectangle(w.x + w.width / 2, w.y + w.height / 2, 4, 4)
+                val seen = HashSet<Int>(); var shots = 0; val until = System.currentTimeMillis() + 2000
+                while (System.currentTimeMillis() < until) { seen += bot.createScreenCapture(at).getRGB(1, 1); shots++ }
+                app.browser.js("(function(){document.getElementById('pixietest').remove();return 'ok'})()")
+                check(!app.browser.liveFailed.value && app.browser.frame.value == null) { "Notlösung mit Einzelbildern aktiv" }
+                check(seen.size >= 20) { "nur ${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen)" }; "${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen), keine Screenshots"
+            }
             step("Browser: lokale Adressen gesperrt") {
                 check(runCatching { app.browser.open("http://127.0.0.1:80/") }.isFailure); "ja"
             }

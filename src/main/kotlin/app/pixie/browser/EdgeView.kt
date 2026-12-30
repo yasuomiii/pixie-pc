@@ -3,15 +3,19 @@ package app.pixie.browser
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import app.pixie.ai.AppJson
+import app.pixie.pc.LiveSource
 import app.pixie.pc.PcPaths
 import app.pixie.util.AppLog
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef.HWND
+import com.sun.jna.platform.win32.WinDef.RECT
 import com.sun.jna.platform.win32.WinUser
 import com.sun.jna.ptr.IntByReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -167,21 +171,51 @@ class EdgeView(private val events: Events) : BrowserSession.PageView {
     /** true: Fenster nach vorn holen, damit die Person es bedienen kann. false: aus dem Weg räumen, die Seite läuft weiter. */
     override suspend fun show(on: Boolean) {
         shown = on
+        _live.value = null
         // Dateien laden darf nur die Person selbst.
         runCatching { page.call("Page.setDownloadBehavior") { put("behavior", if (on) "default" else "deny") } }
         val free = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         val w = minOf(WIDTH, free.width - 40); val h = minOf(HEIGHT, free.height - 40)
-        // Im Hintergrund immer volle Breite, auch auf kleinen Bildschirmen. Sonst verstecken viele Seiten Suchfeld und Menü.
-        runCatching {
-            if (on) page.call("Emulation.clearDeviceMetricsOverride")
-            else page.call("Emulation.setDeviceMetricsOverride") { put("width", WIDTH); put("height", 860); put("deviceScaleFactor", 1); put("mobile", false) }
-        }
+        runCatching { page.call("Emulation.clearDeviceMetricsOverride") }
         try {
             page.call("Browser.setWindowBounds") { put("windowId", windowId); putJsonObject("bounds") { put("windowState", "normal") } }
             page.call("Browser.setWindowBounds") { put("windowId", windowId); putJsonObject("bounds") { put("left", if (on) free.x + (free.width - w) / 2 else AWAY); put("top", if (on) free.y + 20 else AWAY); put("width", w); put("height", h) } }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { AppLog.e("Browserfenster", e) }
         taskbar(on)
-        if (on) runCatching { page.call("Page.bringToFront") }
+        if (on) { runCatching { page.call("Page.bringToFront"); eval(PageScripts.HIDE_CURSOR) }; return }
+        delay(300)
+        // Auf kleinen Bildschirmen passt kein breites Fenster. Dann rechnet die Seite trotzdem mit voller Breite und wird verkleinert
+        // gezeigt, sonst verstecken viele Seiten Suchfeld und Menü.
+        runCatching {
+            val (iw, ih) = eval("innerWidth+' '+innerHeight").split(' ').map { it.toInt() }
+            if (iw in 200 until WIDTH - 20) page.call("Emulation.setDeviceMetricsOverride") {
+                put("width", WIDTH); put("height", ih * WIDTH / iw); put("deviceScaleFactor", 0); put("mobile", false); put("scale", iw.toDouble() / WIDTH)
+            }
+        }
+        if (!shown) _live.value = pageArea()
+    }
+
+    private val _live = MutableStateFlow<LiveSource?>(null)
+    /** Das Edge-Fenster zum Zusehen, solange Pixie allein arbeitet. */
+    override val live: StateFlow<LiveSource?> = _live
+
+    /** Nur die Webseite, ohne Reiter und Adresszeile. */
+    private fun pageArea(): LiveSource? {
+        val h = hwnd ?: return null
+        return try {
+            val u = User32.INSTANCE; val all = RECT(); u.GetWindowRect(h, all)
+            var best: RECT? = null
+            u.EnumChildWindows(h, { c, _ ->
+                val name = CharArray(64); val n = u.GetClassName(c, name, 64)
+                if (String(name, 0, n) == "Chrome_RenderWidgetHostHWND" && u.IsWindowVisible(c)) {
+                    val x = RECT(); u.GetWindowRect(c, x)
+                    if (best == null || (x.right - x.left) * (x.bottom - x.top) > (best!!.right - best!!.left) * (best!!.bottom - best!!.top)) best = x
+                }
+                true
+            }, null)
+            val b = best ?: all
+            LiveSource(h.pointer, b.left - all.left, b.top - all.top, b.right - b.left, b.bottom - b.top).takeIf { it.width > 50 && it.height > 50 }
+        } catch (e: Throwable) { AppLog.e("Live-Ansicht", e); null }
     }
 
     /** Solange Pixie allein arbeitet, taucht das Fenster nicht in der Taskleiste auf. */
