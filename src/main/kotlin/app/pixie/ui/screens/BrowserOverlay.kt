@@ -68,7 +68,7 @@ fun BrowserCard(app: PixieApp) {
         ) {
             Box(Modifier.size(128.dp, 84.dp).clip(RoundedCornerShape(8.dp)).background(c.surface2), contentAlignment = Alignment.Center) {
                 val src = live; val img = frame
-                if (!failed && src != null) LiveView(src, enabled = !open, crop = true, Modifier.fillMaxSize(), onFailed = b::liveBroken)
+                if (!failed && src != null) LiveView(src, enabled = !open, crop = true, corner = 10.dp, Modifier.fillMaxSize(), onFailed = b::liveBroken)
                 else if (failed && img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                 else PixieProgressRing(null, 22.dp, 2.dp, Blue)
             }
@@ -112,7 +112,7 @@ fun BrowserOverlay(app: PixieApp) {
                 if (control) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PText("Der Browser ist jetzt in einem eigenen Fenster offen.", Pixie.type.title2)
                     PText("Melde dich dort an oder erledige, was nötig ist. Komm danach hierher zurück und klicke auf „Zurückgeben“. Pixie sieht so lange nicht zu.", Pixie.type.callout, color = c.textSecondary, maxLines = 4)
-                } else if (!failed && src != null) LiveView(src, enabled = open, crop = false, Modifier.aspectRatio(src.width.toFloat() / src.height).semantics { contentDescription = "Die Seite, auf der Pixie arbeitet, live" }, onFailed = b::liveBroken)
+                } else if (!failed && src != null) LiveView(src, enabled = open, crop = false, corner = 12.dp, Modifier.aspectRatio(src.width.toFloat() / src.height).semantics { contentDescription = "Die Seite, auf der Pixie arbeitet, live" }, onFailed = b::liveBroken)
                 else if (failed && img != null) Image(img, "Die Seite, auf der Pixie arbeitet", Modifier.aspectRatio(img.width.toFloat() / img.height).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillBounds)
                 else PixieProgressRing(null, 30.dp, 3.dp, Blue)
             }

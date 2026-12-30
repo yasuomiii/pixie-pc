@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.toSize
 import app.pixie.util.AppLog
 import com.sun.jna.Memory
@@ -36,19 +38,48 @@ class LiveSource(val window: Pointer, val left: Int, val top: Int, val width: In
  * es entstehen keine Screenshots. [crop]: füllt die Fläche und schneidet unten ab.
  */
 @Composable
-fun LiveView(source: LiveSource, enabled: Boolean, crop: Boolean, modifier: Modifier, onFailed: () -> Unit) {
+fun LiveView(source: LiveSource, enabled: Boolean, crop: Boolean, corner: Dp, modifier: Modifier, onFailed: () -> Unit) {
     val target = LocalWindowPointer.current
+    val radius = with(LocalDensity.current) { corner.toPx() }
     var area by remember { mutableStateOf(Rect.Zero) }
     val mirror = remember(source, target) { target?.let { Dwm.open(it, source.window) } }
-    DisposableEffect(mirror) { if (mirror == null) onFailed(); onDispose { mirror?.let(Dwm::close) } }
+    DisposableEffect(mirror) { if (mirror == null) onFailed(); onDispose { mirror?.let { Dwm.close(it); Corners.clear(it) } } }
     val show = enabled && Covers.count == 0 && area.width >= 1f && area.height >= 1f
     val now = area
     SideEffect {
         if (mirror == null) return@SideEffect
         val h = if (crop && now.width > 0f) minOf(source.height, (source.width * now.height / now.width).roundToInt()) else source.height
+        if (show) Corners.round(mirror, source, h, radius * source.width / now.width)
         if (!Dwm.place(mirror, now, source, h, show)) onFailed()
     }
     Box(modifier.onGloballyPositioned { area = Rect(it.positionInWindow(), it.size.toSize()) })
+}
+
+/**
+ * Runde Ecken. Pixie kann nicht über das Live-Bild malen, deshalb bekommt das versteckte Browserfenster selbst eine runde Form.
+ * Beim Übernehmen verschwindet die Form wieder.
+ */
+internal object Corners {
+    private var owner: Pointer? = null
+    private var last: List<Any>? = null
+
+    fun round(mirror: Pointer, s: LiveSource, height: Int, radius: Float) {
+        val d = (radius * 2).roundToInt(); val key = listOf<Any>(s, height, d)
+        owner = mirror
+        if (key == last) return
+        last = key
+        try {
+            val shape = NativeLibrary.getInstance("gdi32").getFunction("CreateRoundRectRgn").invokePointer(arrayOf<Any>(s.left, s.top, s.left + s.width + 1, s.top + height + 1, d, d)) ?: return
+            set(s.window, shape)
+        } catch (e: Throwable) { AppLog.e("Runde Ecken", e) }
+    }
+
+    fun clear(mirror: Pointer) { if (owner == mirror) { val s = last?.first() as? LiveSource; owner = null; last = null; s?.let { reset(it.window) } } }
+
+    fun reset(window: Pointer) { try { set(window, null) } catch (e: Throwable) { AppLog.e("Runde Ecken", e) } }
+
+    // Die Form gehört danach Windows und wird dort freigegeben
+    private fun set(window: Pointer, shape: Pointer?) { NativeLibrary.getInstance("user32").getFunction("SetWindowRgn").invokeInt(arrayOf<Any?>(window, shape, 1)) }
 }
 
 /** Der Teil von Windows, der Fenster live spiegelt. */

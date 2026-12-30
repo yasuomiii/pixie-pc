@@ -3,6 +3,7 @@ package app.pixie.browser
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import app.pixie.ai.AppJson
+import app.pixie.pc.Corners
 import app.pixie.pc.LiveSource
 import app.pixie.pc.PcPaths
 import app.pixie.util.AppLog
@@ -172,6 +173,7 @@ class EdgeView(private val events: Events) : BrowserSession.PageView {
     override suspend fun show(on: Boolean) {
         shown = on
         _live.value = null
+        if (on) { delay(60); hwnd?.let { Corners.reset(it.pointer) } }
         // Dateien laden darf nur die Person selbst.
         runCatching { page.call("Page.setDownloadBehavior") { put("behavior", if (on) "default" else "deny") } }
         val free = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
