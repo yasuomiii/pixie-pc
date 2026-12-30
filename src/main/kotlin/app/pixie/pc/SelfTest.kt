@@ -131,7 +131,7 @@ object SelfTest {
                 while (System.currentTimeMillis() < until) { seen += bot.createScreenCapture(at).getRGB(1, 1); shots++ }
                 app.browser.js("(function(){document.getElementById('pixietest').remove();return 'ok'})()")
                 check(!app.browser.liveFailed.value && app.browser.frame.value == null) { "Notlösung mit Einzelbildern aktiv" }
-                check(seen.size >= 20) { "nur ${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen)" }; "${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen), keine Screenshots"
+                check(seen.size >= 40) { "nur ${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen)" }; "${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen), keine Screenshots"
             }
             step("Browser: Mauszeiger und Menü über dem Live-Bild") {
                 app.browser.js(PageScripts.cursor(0.8f, 0.9f, 0.5f, 0.4f)); delay(800); shot(out, "25-zeiger")

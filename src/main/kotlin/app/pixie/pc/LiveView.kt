@@ -22,6 +22,7 @@ import com.sun.jna.Memory
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -54,7 +55,7 @@ fun LiveView(source: LiveSource, enabled: Boolean, crop: Boolean, corner: Dp, mo
 
 /**
  * Ein Live-Bild mit runden Ecken. Windows kann nur Rechtecke spiegeln und Pixie kann nicht darüber malen. Deshalb liegen mehrere
- * Ausschnitte desselben Fensters passgenau übereinander: oben und unten schmal, zur Mitte hin breiter. Halb durchsichtige glätten die Kante.
+ * Ausschnitte desselben Fensters passgenau übereinander: am Rand schmale Streifen, die nach außen kürzer werden. Halb durchsichtige glätten die Kante.
  */
 private class Mirror(private val target: Pointer, private val source: LiveSource) {
     private val parts = ArrayList<Pointer>()
@@ -73,11 +74,20 @@ private class Mirror(private val target: Pointer, private val source: LiveSource
         val sourceHeight = if (crop) minOf(source.height.toFloat(), sx * h) else source.height.toFloat()
         val sy = sourceHeight / h
         var used = 0; var ok = true
-        for ((inX, inY, opacity) in layers(minOf(radius, w / 2f, h / 2f))) {
-            val m = part(used++) ?: return used > 1
+        fun put(l: Int, t: Int, r: Int, b: Int, opacity: Int): Boolean {
+            val m = part(used++) ?: return false
             fun s(v: Int, scale: Float, max: Float, from: Int) = from + (v * scale).coerceIn(0f, max).roundToInt()
-            ok = Dwm.place(m, intArrayOf(x + inX, y + inY, x + w - inX, y + h - inY), intArrayOf(s(inX, sx, source.width.toFloat(), source.left), s(inY, sy, sourceHeight, source.top),
-                s(w - inX, sx, source.width.toFloat(), source.left), s(h - inY, sy, sourceHeight, source.top)), opacity, true) && ok
+            val sw = source.width.toFloat()
+            return Dwm.place(m, intArrayOf(x + l, y + t, x + r, y + b), intArrayOf(s(l, sx, sw, source.left), s(t, sy, sourceHeight, source.top), s(r, sx, sw, source.left), s(b, sy, sourceHeight, source.top)), opacity, true)
+        }
+        val round = minOf(radius, w / 2f, h / 2f); val side = ceil(round).toInt().coerceAtMost((w - 1) / 2)
+        // Die Mitte nur einmal, das hält die Ansicht flüssig. Gestapelt wird nur in schmalen Streifen links und rechts.
+        ok = put(side, 0, w - side, h, 255)
+        for ((inX, inY, opacity) in layers(round)) {
+            if (inX >= side) continue
+            // Windows hält das Seitenverhältnis ein: eine Breite wählen, die auch in der Quelle fast genau auf ganze Bildpunkte fällt
+            val end = (side + 4..minOf(side + 44, w / 2).coerceAtLeast(side + 4)).minBy { val a = inX * sx; val b = it * sx; abs((b.roundToInt() - a.roundToInt()) / (it - inX).toFloat() - sx) }
+            ok = put(inX, inY, end, h - inY, opacity) && put(w - end, inY, w - inX, h - inY, opacity) && ok
         }
         for (i in used until parts.size) Dwm.place(parts[i], IntArray(4), IntArray(4), 0, false)
         return ok
