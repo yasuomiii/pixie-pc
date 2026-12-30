@@ -184,6 +184,8 @@ class EdgeView(private val events: Events) : BrowserSession.PageView {
         taskbar(on)
         if (on) { runCatching { page.call("Page.bringToFront"); eval(PageScripts.HIDE_CURSOR) }; return }
         delay(300)
+        // Vor dem Umrechnen messen, danach meldet Edge die gerechnete statt der sichtbaren Größe
+        val area = pageArea()
         // Auf kleinen Bildschirmen passt kein breites Fenster. Dann rechnet die Seite trotzdem mit voller Breite und wird verkleinert
         // gezeigt, sonst verstecken viele Seiten Suchfeld und Menü.
         runCatching {
@@ -192,7 +194,7 @@ class EdgeView(private val events: Events) : BrowserSession.PageView {
                 put("width", WIDTH); put("height", ih * WIDTH / iw); put("deviceScaleFactor", 0); put("mobile", false); put("scale", iw.toDouble() / WIDTH)
             }
         }
-        if (!shown) _live.value = pageArea()
+        if (!shown) _live.value = area
     }
 
     private val _live = MutableStateFlow<LiveSource?>(null)

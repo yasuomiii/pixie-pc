@@ -1,5 +1,6 @@
 package app.pixie.pc
 
+import app.pixie.browser.PageScripts
 import app.pixie.PixieApp
 import app.pixie.ai.Charts
 import app.pixie.ai.DocTools
@@ -125,12 +126,21 @@ object SelfTest {
                 // Ein Balken ändert in der Seite bei jedem Bild seine Farbe. Sieht man das in Pixies Fenster?
                 app.browser.js("(function(){var d=document.createElement('div');d.id='pixietest';d.style.cssText='position:fixed;inset:0;z-index:2147483646';document.body.appendChild(d);var n=0;(function f(){n++;d.style.background='rgb('+(n*7%256)+','+(n*13%256)+',90)';if(d.isConnected)requestAnimationFrame(f)})();return 'ok'})()")
                 delay(600)
-                val w = window(); val bot = Robot(); val at = java.awt.Rectangle(w.x + w.width / 2, w.y + w.height / 2, 4, 4)
+                val w = window(); val bot = Robot(); val at = java.awt.Rectangle(w.x + w.width * 88 / 100, w.y + w.height / 2, 4, 4)
                 val seen = HashSet<Int>(); var shots = 0; val until = System.currentTimeMillis() + 2000
                 while (System.currentTimeMillis() < until) { seen += bot.createScreenCapture(at).getRGB(1, 1); shots++ }
                 app.browser.js("(function(){document.getElementById('pixietest').remove();return 'ok'})()")
                 check(!app.browser.liveFailed.value && app.browser.frame.value == null) { "Notlösung mit Einzelbildern aktiv" }
                 check(seen.size >= 20) { "nur ${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen)" }; "${seen.size} verschiedene Bilder in 2 Sekunden ($shots Messungen), keine Screenshots"
+            }
+            step("Browser: Mauszeiger und Menü über dem Live-Bild") {
+                app.browser.js(PageScripts.cursor(0.8f, 0.9f, 0.5f, 0.4f)); delay(800); shot(out, "25-zeiger")
+                app.browser.setVisible(false); delay(1200)
+                val w = window(); val bot = Robot().apply { autoDelay = 60 }
+                bot.mouseMove(w.x + w.width - 32, w.y + 62); click(bot); delay(1200); shot(out, "26-menue-ueber-karte")
+                check(Covers.count == 1) { "Menü nicht gezählt: ${Covers.count}" }
+                bot.keyPress(KeyEvent.VK_ESCAPE); bot.keyRelease(KeyEvent.VK_ESCAPE); delay(1200); shot(out, "27-karte-wieder-da")
+                check(Covers.count == 0) { "Menü noch gezählt: ${Covers.count}" }; app.browser.setVisible(true); delay(800); "gezeigt"
             }
             step("Browser: lokale Adressen gesperrt") {
                 check(runCatching { app.browser.open("http://127.0.0.1:80/") }.isFailure); "ja"
